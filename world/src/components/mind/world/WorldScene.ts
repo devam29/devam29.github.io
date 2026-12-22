@@ -4,9 +4,10 @@
 import * as THREE from "three";
 import * as S from "@/components/mind/world/glsl";
 import { box, cairn, flag, house, shape, sign, tent } from "@/components/mind/world/shapes";
-import { Person, TALL, lakeLife } from "@/components/mind/world/people";
+import { hugFilm, planShots, shotAt, STEP, thesisFilm, type Film, type Shot } from "@/components/mind/world/follow";
+import { Person, TALL, homeLife, lakeLife, stage, talk } from "@/components/mind/world/people";
 import { FH, FW, G, SX, SZ, X0, Z0, clamp, dice, getLand, mix, smooth, type Land } from "@/components/mind/world/prepare";
-import { BALL_SPOT, ETH_VILLAGE, FIRST_VILLAGE, LEGS, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
+import { BALL_SPOT, ETH_VILLAGE, FIRST_STEPS, FIRST_VILLAGE, LEGS, STAGES, alongOf, distanceAt, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
 
 const SUN = new THREE.Vector3(-0.66, 0.47, 0.58).normalize(); // must be the same as in scripts/world/gen.c: the shadows were made with it
 const [TX, TZ, TILE] = [14, 10, 120];
@@ -46,8 +47,11 @@ export class WorldScene {
   private clouds: Cloud[] = [];
   private life = new THREE.Group(); // rebuilt when what ORBIT knows changes
   private fun: ReturnType<typeof lakeLife> | null = null;
+  private home: ReturnType<typeof homeLife> | null = null;
+  private stages: { s: number; face: [number, number]; at: Vec; set: ReturnType<typeof stage> }[] = [];
+  private shots: Shot[] = [];
   private path: { mesh: THREE.Mesh; dots: THREE.InstancedMesh; points: THREE.Vector3[] } | null = null;
-  private dev = { person: null as Person | null, halo: null as THREE.Mesh | null, at: 0, walked: 0, last: -9 };
+  private dev = { person: null as Person | null, halo: null as THREE.Mesh | null, book: null as THREE.Mesh | null, at: 0, walked: 0, last: -9, telling: false, here: 0, turn: 0 };
   private camps: { mesh: THREE.Mesh; done: boolean }[] = [];
   private walkedTo = "";
   private marks: { object: THREE.Object3D; spot: Spot }[] = [];
@@ -208,12 +212,15 @@ export class WorldScene {
     const kinds = [house([0.62, 0.56, 0.47], [0.24, 0.1, 0.07], false), house([0.27, 0.16, 0.09], [0.12, 0.1, 0.1], true), house([0.7, 0.68, 0.64], [0.17, 0.15, 0.15], true)];
     const lists: Vec[][] = [[], [], []];
     const h = this.land.height;
+    // No house where people listen to a talk, or in front of the camera at the end of the story
+    const end = pointAt(LEGS.findIndex((l) => l.to === "thesis") + FIRST_STEPS);
+    const free: [number, number, number][] = [...STAGES.map((q): [number, number, number] => [...addTo(pointAt(q.s), q.face, 0.8), 2.6]), [end[0] - 1.6, end[1] + 1.9, 3.2]];
     for (const [[x, z], n, r] of [[FIRST_VILLAGE, 46, 8], [ETH_VILLAGE, 34, 8]] as const)
       for (let k = 0, m = 0; k < 900 && m < n; k++) {
         const [a, q] = [rnd() * 6.28, Math.sqrt(rnd()) * r];
         const [X, Z] = [x + Math.cos(a) * q, z + Math.sin(a) * q * 0.7];
         const y = h(X, Z);
-        if (y < 0.4 || Math.abs(h(X + 0.7, Z) - y) > 0.2 || Math.abs(h(X, Z + 0.7) - y) > 0.2 || lists.flat().some((l) => Math.hypot(l[0] - X, l[2] - Z) < 1.05)) continue;
+        if (y < 0.4 || Math.abs(h(X + 0.7, Z) - y) > 0.2 || Math.abs(h(X, Z + 0.7) - y) > 0.2 || free.some((q) => Math.hypot(q[0] - X, q[1] - Z) < q[2]) || lists.flat().some((l) => Math.hypot(l[0] - X, l[2] - Z) < 1.05)) continue;
         lists[(rnd() * 3) | 0].push([X, y, Z]);
         m++;
       }
@@ -296,9 +303,23 @@ export class WorldScene {
       const halo = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: S.HALO_V, fragmentShader: S.HALO_F }));
       this.scene.add(person, halo);
       this.path = { mesh, dots, points };
-      this.dev = { person, halo, at: 0, walked: 0, last: -9 };
+      const book = new THREE.Mesh(shape([box([-0.13, 0.6, 0.2], [0, 0.615, 0.4], [0.85, 0.83, 0.76]), box([0, 0.6, 0.2], [0.13, 0.615, 0.4], [0.78, 0.75, 0.68]), box([-0.1, 0.615, 0.24], [-0.03, 0.618, 0.36], [0.1, 0.4, 0.7]), box([0.03, 0.615, 0.24], [0.1, 0.618, 0.3], [0.85, 0.3, 0.03])]), this.solid);
+      person.add(book);
+      this.dev = { ...this.dev, person, halo, book };
+      // His parents, and the places where he gave a talk
+      const start = pointAt(0);
+      const spot = spots.find((q) => q.look === "home")?.at ?? [start[0] - 1, 0, start[1] - 1.5];
+      this.home = homeLife(this.solid, h, [spot[0], 0, spot[2]], start);
+      this.scene.add(this.home.group);
+      this.stages = STAGES.map((q, k) => {
+        const [x, z] = pointAt(q.s);
+        const set = stage(this.solid, h, [x, z], q.face, k);
+        this.scene.add(set.group);
+        return { s: q.s, face: q.face, at: [x, h(x, z), z] as Vec, set };
+      });
     }
 
+    this.dev.here = way.here;
     // The camps on the thesis mountain
     const [done, ahead] = [this.shape("tent-done", () => tent([0.05, 0.34, 0.62])), this.shape("tent-ahead", () => tent([0.86, 0.27, 0.03]))];
     way.camps.slice(0, -1).forEach((c, k) => {
@@ -316,6 +337,17 @@ export class WorldScene {
       s.at = [x, y, z];
       const holder = new THREE.Group();
       holder.position.set(x, y, z);
+      if (s.look === "summit" && s.climbed) {
+        // The path ends on this summit: flag and stones stand a step further, so that he has room next to them
+        const leg = LEGS.findIndex((l) => l.to === s.id);
+        const [ex, ez] = leg < 0 ? [x, z] : pointAt(leg + 1);
+        const d = Math.hypot(x - ex, z - ez);
+        if (leg >= 0) {
+          const [ux, uz] = d > 0.1 ? [(x - ex) / d, (z - ez) / d] : [1, 0];
+          const [X, Z] = [ex + ux * 0.75, ez + uz * 0.75];
+          holder.position.set(X, h(X, Z) - 0.03, Z);
+        }
+      }
       const put = (g: THREE.BufferGeometry, size = 1, lift = 0, turn = 0) => {
         const m = this.add(g, this.solid, holder);
         m.scale.setScalar(size);
@@ -323,11 +355,12 @@ export class WorldScene {
         m.rotation.y = turn;
       };
       if (s.look === "summit") {
-        put(s.climbed ? this.shape("flag-blue", () => flag([0.06, 0.4, 0.75])) : this.shape("flag-orange", () => flag([0.9, 0.3, 0.03])), s.big ? 1.2 : 0.9, -0.1);
-        if (s.climbed) put(this.shape("cairn", cairn), 1.3, 0, 0.6);
+        put(s.climbed ? this.shape("flag-blue", () => flag([0.06, 0.4, 0.75])) : this.shape("flag-orange", () => flag([0.9, 0.3, 0.03])), s.id === "job" ? 2.6 : s.big ? 1.2 : 0.9, -0.1); // the goal can be seen from far away
+        if (s.climbed) put(this.shape("cairn", cairn), 0.85, 0, 0.6);
       } else if (s.look === "cabin") put(this.shape("cabin", () => house([0.2, 0.105, 0.05], [0.11, 0.085, 0.075], true)), 1.5, 0.2, s.id === "chess" ? 2.6 : 0.25);
       else if (s.look === "house") put(this.shape("house", () => house([0.7, 0.6, 0.42], [0.05, 0.16, 0.3], true)), 0.95, 0.15, 0.4);
       else if (s.look === "hut") put(this.shape("hut", () => house([0.12, 0.2, 0.27], [0.06, 0.07, 0.09], true)), 1, 0.15, -0.4);
+      else if (s.look === "home") put(this.shape("home", () => house([0.78, 0.66, 0.44], [0.42, 0.13, 0.07], true)), 1.7, 0.25, 0.62);
       else if (s.look === "sign") put(this.shape("sign", sign), 1, 0, 0.2);
       else if (s.look === "person") {
         const n = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -355,7 +388,7 @@ export class WorldScene {
     const foggy = spots.filter((s) => s.fog !== undefined).sort((a, b) => Number(!!b.big) - Number(!!a.big));
     for (const s of foggy.slice(0, 3)) {
       const [x, y, z] = s.at;
-      this.clouds.push(s.big ? { at: v(x + 1, y - 4.5, z + 4), r: v(31, 7.5, 22), on: s.fog!, spot: s.id } : { at: v(x + (x < 78 ? -3 : 3), y - 3, z + 2.5), r: v(20, 5, 13), on: s.fog! * 0.9, spot: s.id });
+      this.clouds.push(s.big ? { at: v(x + 1, y - 8.5, z + 4), r: v(31, 6.5, 22), on: s.fog!, spot: s.id } : { at: v(x + (x < 78 ? -3 : 3), y - 3, z + 2.5), r: v(20, 5, 13), on: s.fog! * 0.9, spot: s.id });
     }
     this.clouds.push({ at: v(-118, 15, -95), r: v(44, 6, 20), on: 0.8 }, { at: v(-46, 43, -128), r: v(70, 7, 22), on: 0.75 });
   }
@@ -364,6 +397,7 @@ export class WorldScene {
   walkTo(s: number, year: number, today: boolean) {
     if (!this.path) return;
     this.dev.at = s;
+    this.dev.telling = !today;
     for (const m of this.marks) m.object.visible = today || m.spot.from <= year;
     const { mesh, dots, points } = this.path;
     const last = Math.max(0, Math.min(points.length - 1, Math.round(s * STEPS)));
@@ -390,27 +424,81 @@ export class WorldScene {
     return this.dev.person?.position ?? new THREE.Vector3();
   }
 
+  /** From which side to look at him after this distance (planned once, when the story is played for the first time) */
+  shot(d: number): Shot {
+    if (!this.shots.length) {
+      const end = distanceAt(this.dev.here);
+      const points = Array.from({ length: Math.ceil(end / STEP) + 1 }, (_, i) => pointAt(alongOf(Math.min(end, i * STEP))));
+      // A cairn or a flag in front of the camera hides him too
+      const poles = this.marks.filter((m) => m.spot.look === "summit").map((m) => m.object.position);
+      const ground = (x: number, z: number) => this.land.height(x, z) + (poles.some((p) => Math.hypot(p.x - x, p.z - z) < 0.8) ? 2 : 0);
+      const wishes = STAGES.map((q) => ({ at: distanceAt(q.s) / STEP, turn: Math.atan2(q.face[0], q.face[1]) + 0.55 }));
+      this.shots = planShots(points, ground, 0.1, wishes);
+    }
+    return shotAt(this.shots, d);
+  }
+  film(which: "hug" | "thesis"): Film {
+    const [x, z] = pointAt(which === "hug" ? 0 : this.dev.here);
+    return (which === "hug" ? hugFilm : thesisFilm)(this.land.height, x, z, this.camera.aspect);
+  }
+
   private moveDev(time: number, calm: boolean) {
-    const { person, halo } = this.dev;
-    if (!person || !halo || !this.path) return;
-    const [x, z] = pointAt(this.dev.at);
+    const { person, halo, book, telling, here, at: s } = this.dev;
+    if (!person || !halo || !book || !this.path) return;
+    const [x, z] = pointAt(s);
     const y = this.land.height(x, z);
     const moved = Math.hypot(person.position.x - x, person.position.z - z);
-    const [ax, az] = pointAt(this.dev.at + 0.012);
-    if (Math.hypot(ax - x, az - z) > 0.01) person.rotation.y = Math.atan2(ax - x, az - z);
     person.position.set(x, y, z);
     // Always big enough to find: he grows a little when you are far away
     const far = this.camera.position.distanceTo(person.position);
     const size = Math.max(TALL, far * 0.021);
     person.scale.setScalar(size);
     if (moved > 0.0005 && moved < 5) this.dev.last = time;
-    if (time - this.dev.last < 0.2) {
+    const walking = time - this.dev.last < 0.2;
+    const hugging = telling && s < 0.004;
+    const at = telling && !walking ? this.stages.find((q) => Math.abs(q.s - s) < 0.003) : undefined;
+    const ready = Math.abs(s - here) < 0.003 && !walking;
+    const [ax, az] = pointAt(s + 0.012);
+    let turn = Math.hypot(ax - x, az - z) > 0.01 ? Math.atan2(ax - x, az - z) : this.dev.turn;
+    const up = ready && !calm && (time % 9) > 5.6; // reads, then looks up to the summit
+    if (hugging && this.home) turn = Math.atan2(this.home.group.children[0].position.x - x, this.home.group.children[0].position.z - z); // to his mother
+    else if (at) turn = Math.atan2(at.face[0], at.face[1]);
+    else if (ready && s < LEGS.length - 3.5) {
+      // Half turned to the camera while he reads; then up to the summit he wants to climb
+      const [tx, tz] = pointAt(Math.floor(s) + 1);
+      turn = Math.atan2(tx - x, tz - z) - (up ? 0.25 : 0.95);
+    }
+    const d = Math.atan2(Math.sin(turn - this.dev.turn), Math.cos(turn - this.dev.turn));
+    this.dev.turn += calm || moved >= 5 ? d : d * 0.09;
+    person.rotation.y = this.dev.turn;
+    person.hug(0);
+    book.visible = ready && !up;
+    if (walking) {
       this.dev.walked += clamp(moved / (size * 0.9), 0, 0.12);
       person.walk(this.dev.walked, 0.6);
     } else {
       person.walk(0, 0);
-      person.reach(0.15, 0.45 + (calm ? 0 : 0.04 * Math.sin(time * 1.4)));
+      if (hugging) person.hug(1);
+      else if (at) talk(person, time);
+      else if (up) {
+        person.reach(0.1, 1.55);
+        person.arms[1].rotation.z = -0.25;
+      } else if (ready) {
+        person.reach(0.72);
+        person.legs[0].rotation.x = -0.3; // one foot on the first step
+      } else person.reach(0.15, 0.45 + (calm ? 0 : 0.04 * Math.sin(time * 1.4)));
     }
+    if (this.home) {
+      const away = Math.hypot(x - pointAt(0)[0], z - pointAt(0)[1]);
+      this.home.tick(calm ? 0.8 : time, hugging ? 1 : telling ? clamp(1 - away * 1.6) : 0, away, telling, person.position);
+      this.home.group.visible = this.camera.position.distanceTo(this.home.group.children[0].position) < 110;
+    }
+    for (const q of this.stages) {
+      q.set.group.visible = this.camera.position.distanceTo(new THREE.Vector3(...q.at)) < 120;
+      if (q.set.group.visible) q.set.tick(calm ? 0.8 : time, telling && Math.abs(q.s - s) < 0.12);
+    }
+    // The light makes him easy to find from far away; close to him it would only hide him
+    halo.visible = far > 12;
     halo.position.set(x, y + size * 0.55, z);
     halo.scale.setScalar(size * (1.05 + (calm ? 0 : Math.sin(time * 2.2) * 0.06)));
   }
@@ -557,4 +645,5 @@ export class WorldScene {
   }
 }
 
+const addTo = (p: [number, number], d: [number, number], k: number): [number, number] => [p[0] + d[0] * k, p[1] + d[1] * k];
 const LAKE_BOX = new THREE.Box3(new THREE.Vector3(-34, -0.2, 28), new THREE.Vector3(14, 0.4, 56));

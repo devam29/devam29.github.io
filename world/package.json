@@ -3,7 +3,7 @@
   "private": true,
   "description": "The 3D world of devam29.github.io. The site itself needs no build: app.js is committed. Only run this after changing src/.",
   "scripts": {
-    "build": "esbuild src/main.ts --bundle --minify --format=esm --splitting --target=es2022 --alias:@=./src --outdir=js --entry-names=[name] --chunk-names=[name]-[hash]",
+    "build": "esbuild src/main.ts --bundle --define:DEBUG=false --minify --format=esm --splitting --target=es2022 --alias:@=./src --outdir=js --entry-names=[name] --chunk-names=[name]-[hash]",
     "check": "tsc --noEmit -p ."
   },
   "devDependencies": {

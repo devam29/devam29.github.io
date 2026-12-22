@@ -82,7 +82,7 @@ export const FINAL_F = `uniform sampler2D A,C;uniform vec2 px;varying vec2 V;uni
 /** The path and the dots: glowing, pulled a little towards the eye so the ground does not swallow them. */
 export const GLOW_V = `varying vec3 P;void main(){vec4 w=vec4(position,1.);
 #ifdef USE_INSTANCING
-w=instanceMatrix*w;
+vec3 c=instanceMatrix[3].xyz;w=instanceMatrix*w;w.xyz=c+(w.xyz-c)*clamp(length((viewMatrix*vec4(c,1.)).xyz)/16.,.2,1.);
 #endif
 P=w.xyz;vec4 v=viewMatrix*w;v.xyz*=1.-.35/length(v.xyz);gl_Position=projectionMatrix*v;}`;
 export const GLOW_F = `uniform vec3 tint;varying vec3 P;void main(){gl_FragColor=vec4(tint,1.);}`;

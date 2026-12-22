@@ -1,7 +1,9 @@
 // Moves the camera. Three ways: like a map (step 26: drag moves the land, the wheel zooms to the mouse, right drag turns), behind the hiker in the
 // story, or free like a bird (Fly).
 import * as THREE from "three";
-import { clamp } from "@/components/mind/world/prepare";
+import type { Film, Shot } from "@/components/mind/world/follow";
+import { FOLLOW_FAR } from "@/components/mind/world/follow";
+import { clamp, smooth } from "@/components/mind/world/prepare";
 import type { View } from "@/components/mind/world/WorldScene";
 
 const KEYS: Record<string, string> = { arrowup: "w", arrowdown: "s", arrowleft: "a", arrowright: "d" };
@@ -17,7 +19,12 @@ export class Pilot {
   /** Dev moved by himself since the last place he opened */
   free = false;
   private following = false;
-  private followFar = 30;
+  private followFar = FOLLOW_FAR;
+  private own = { turn: 0, tilt: 0 }; // what he turned himself while the story plays
+  /** a special moment with a camera of its own (step 30): mix goes from 0 to 1 and back */
+  private film: Film | null = null;
+  private filmWanted = false;
+  private mix = 0;
   private slide = { x: 0, z: 0, at: 0 };
   private held = false;
   private lift = 0;
@@ -34,18 +41,43 @@ export class Pilot {
     if (d < -Math.PI) d += Math.PI * 2;
     this.goal = { x: v.at[0], y: v.at[1], z: v.at[2], far: v.far * wide, turn: this.now.turn + d, tilt: v.tilt };
     if (jump) this.now = { ...this.goal };
-    this.free = this.following = false;
+    this.free = this.following = this.filmWanted = false;
     this.quick = 0;
+    if (jump) this.mix = 0;
     this.stopSlide();
   }
-  follow(p: THREE.Vector3, dt: number) {
-    if (!this.following) {
+  /** Behind him while the story plays; shot = the planned side from which he can be seen */
+  follow(p: THREE.Vector3, shot: Shot, near = 1) {
+    const begin = !this.following;
+    if (begin) {
       this.following = true;
-      this.followFar = 30;
-      this.goal.tilt = 0.33;
+      this.followFar = FOLLOW_FAR;
+      this.own = { turn: 0, tilt: 0 };
       this.stopSlide();
     }
-    Object.assign(this.goal, { x: p.x, y: p.y + 1.5, z: p.z, far: this.followFar, turn: this.goal.turn + dt * 0.04 });
+    let turn = shot.turn + this.own.turn;
+    if (begin) turn += Math.round((this.now.turn - turn) / (Math.PI * 2)) * Math.PI * 2;
+    else turn += Math.round((this.goal.turn - turn) / (Math.PI * 2)) * Math.PI * 2;
+    Object.assign(this.goal, { x: p.x, y: p.y + 0.8, z: p.z, far: this.followFar * near, turn, tilt: clamp(shot.tilt + this.own.tilt, 0.12, 1.35) });
+    if (begin && this.mix > 0.98) this.now = { ...this.goal }; // hidden behind the film camera: be there already
+  }
+  /** Give the picture to a special camera, or take it back. at once = no glide */
+  show(film: Film | null, atOnce = false) {
+    if (film) this.film = film;
+    this.filmWanted = !!film;
+    if (atOnce) this.mix = film ? 1 : 0;
+  }
+  get filming() {
+    return this.filmWanted;
+  }
+  /** He takes over with the mouse: the free view goes on from where the special camera stood */
+  private takeOver() {
+    if (!this.filmWanted || this.following || !this.film) return;
+    const [x, y, z] = this.film.mid;
+    this.now = { x, y, z, far: 9, turn: this.film.turn, tilt: 0.28 };
+    this.goal = { ...this.now };
+    this.filmWanted = false;
+    this.free = true;
   }
   endFollow() {
     this.following = false;
@@ -56,6 +88,8 @@ export class Pilot {
 
   takeOff(cam: THREE.PerspectiveCamera) {
     if (this.flying) return;
+    this.filmWanted = false;
+    this.mix = 0;
     const d = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     this.flying = { at: cam.position.clone(), yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(clamp(d.y, -1, 1)), speed: new THREE.Vector3() };
   }
@@ -72,6 +106,7 @@ export class Pilot {
   /** Moves the land under the mouse. h = height of the picture in pixels. */
   pan(dx: number, dy: number, h: number, now: number) {
     if (this.flying || this.following) return this.turn(dx, dy);
+    this.takeOver();
     const k = (2 * this.now.far * Math.tan((40 * Math.PI) / 360)) / Math.max(200, h);
     const deep = k / Math.max(0.5, Math.sin(this.now.tilt + this.lift)); // a flat view shows more land per pixel
     const [s, c] = [Math.sin(this.now.turn), Math.cos(this.now.turn)];
@@ -104,7 +139,11 @@ export class Pilot {
     if (this.flying) {
       this.flying.yaw += dx * 0.0036;
       this.flying.pitch = clamp(this.flying.pitch + dy * 0.0032, -1.4, 1.4);
+    } else if (this.following) {
+      this.own.turn -= dx * 0.005;
+      this.own.tilt += dy * 0.004;
     } else {
+      this.takeOver();
       this.goal.turn -= dx * 0.005;
       this.goal.tilt = clamp(this.goal.tilt + dy * 0.004, 0.03, 1.35);
     }
@@ -114,8 +153,9 @@ export class Pilot {
     this.touched = true;
     this.quick = 7;
     if (this.flying) this.flying.speed.add(new THREE.Vector3(0, 0, -(1 - factor) * 60).applyEuler(new THREE.Euler(this.flying.pitch, this.flying.yaw, 0, "YXZ")));
-    else if (this.following) this.followFar = clamp(this.followFar * factor, 9, 90);
+    else if (this.following) this.followFar = clamp(this.followFar * factor, 6, 90);
     else {
+      this.takeOver();
       const g = this.goal;
       const far = clamp(g.far * factor, 3.5, 230);
       const f = far / g.far;
@@ -136,6 +176,7 @@ export class Pilot {
   /** Double click: glide to this spot */
   glide(at: THREE.Vector3) {
     if (this.flying || this.following) return;
+    this.takeOver();
     this.touched = this.free = true;
     this.quick = 0;
     this.stopSlide();
@@ -157,6 +198,7 @@ export class Pilot {
   update(cam: THREE.PerspectiveCamera, dt: number, ground: (x: number, z: number) => number, calm: boolean) {
     const f = this.flying;
     if (f) {
+      this.lens(cam, 40);
       const on = (k: string) => (this.keys.has(k) ? 1 : 0);
       const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(f.pitch, f.yaw, 0, "YXZ"));
       const push = new THREE.Vector3(on("d") - on("a"), 0, on("s") - on("w")).applyQuaternion(turn);
@@ -178,6 +220,7 @@ export class Pilot {
     const on = (k: string) => (this.keys.has(k) ? 1 : 0);
     const [side, ahead, spin] = [on("d") - on("a"), on("w") - on("s"), on("e") - on("q")];
     if (side || ahead || spin) {
+      this.takeOver();
       const step = dt * clamp(g.far, 8, 120) * (on("shift") ? 1.3 : 0.55);
       const [s, c] = [Math.sin(v.turn), Math.cos(v.turn)];
       this.move((side * c - ahead * s) * step, (-side * s - ahead * c) * step);
@@ -223,5 +266,23 @@ export class Pilot {
     cam.position.y = Math.max(cam.position.y, ground(cam.position.x, cam.position.z) + 1.2, 1.2);
     cam.up.set(0, 1, 0);
     cam.lookAt(v.x, v.y, v.z);
+    this.mix = clamp(this.mix + (this.filmWanted ? dt / 3.4 : -dt / 2.6) * (calm ? 99 : 1));
+    if (this.film && this.mix > 0) {
+      const m = smooth(0, 1, this.mix);
+      const [eye, turn] = [new THREE.Vector3(...this.film.eye), cam.quaternion.clone()];
+      cam.position.lerp(eye, m);
+      cam.position.y = Math.max(cam.position.y, ground(cam.position.x, cam.position.z) + 0.3, 0.3);
+      const there = cam.position.clone();
+      cam.position.copy(eye);
+      cam.lookAt(...this.film.look);
+      cam.quaternion.copy(turn.slerp(cam.quaternion, m));
+      cam.position.copy(there);
+      this.lens(cam, 40 + (this.film.fov - 40) * m);
+    } else this.lens(cam, 40);
+  }
+  private lens(cam: THREE.PerspectiveCamera, fov: number) {
+    if (Math.abs(cam.fov - fov) < 0.01) return;
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
   }
 }

@@ -1,9 +1,9 @@
-import { ENTRIES, answer } from "@/ask";
 import type { AreaId } from "@/lib/climb";
 import { drawName } from "@/name";
 import { AREAS, SPOTS } from "@/places";
-import { Sky } from "@/sky";
+import { Sky, type Pass, type Place } from "@/sky";
 
+declare const DEBUG: boolean; // only true in a test build
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = "") => {
@@ -17,35 +17,97 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", classNam
 
 let sky: Sky | null = null;
 const stopName = drawName($<HTMLCanvasElement>("name"), innerWidth < 700 ? ["Dev", "Shree", "Saini"] : ["Dev Shree", "Saini"], $("cell"), calm);
-function tellSky() {
-  if (!sky) return;
-  const { here, next } = sky.above();
-  const names = here.slice(0, 4).map((h) => h.name);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-  $("above").textContent = here.length ? `Above ${sky.place.name} right now: ${list}.` : next ? `Next over ${sky.place.name}: ${next.name}, in ${next.minutes} minutes.` : "";
-  $("above-note").textContent = sky.age > 14 ? "Positions are approximate." : "";
+let pass: Pass | null = null;
+const two = (n: number) => String(n).padStart(2, "0");
+/** The countdown to the next satellite over this place */
+function tick() {
+  const box = $("next");
+  box.hidden = !pass || !sky;
+  if (!pass || !sky) return;
+  const s = Math.round((pass.at - Date.now()) / 1000);
+  $("place").textContent = sky.place.name;
+  $("sat").textContent = pass.name;
+  $("does").textContent = pass.does;
+  const h = Math.floor(s / 3600);
+  document.querySelector(".pass small")!.toggleAttribute("hidden", s <= 0);
+  $("in").textContent = s <= 0 ? "now" : h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 try {
   sky = new Sky($<HTMLCanvasElement>("sky"), $("sky-names"), calm);
-  void sky.load().then(() => {
-    document.body.classList.add("sky-ready");
-    tellSky();
-  }, () => {});
+  sky.onPass = (p) => {
+    pass = p;
+    tick();
+  };
+  void sky.load().then(() => document.body.classList.add("sky-ready"), () => {});
 } catch {
   $("start").classList.add("flat");
 }
-const clock = window.setInterval(tellSky, 20_000);
-$("here").onclick = () =>
-  navigator.geolocation?.getCurrentPosition(
-    (p) => {
-      if (!sky) return;
-      sky.place = { lat: p.coords.latitude, lon: p.coords.longitude, name: "you" };
-      $("here").hidden = true;
-      tellSky();
-    },
-    () => ($("above-note").textContent = "I did not get your place, so I stay with Zurich."),
+const clock = window.setInterval(tick, 1000);
+
+// The place: from the browser if it may, otherwise from its clock; or typed, or clicked on the Earth
+type City = [name: string, country: string, lat: number, lon: number, zone?: string];
+let cities: Promise<City[]> | null = null;
+const getCities = () => (cities ??= fetch("data/cities.json").then((r) => r.json() as Promise<City[]>).catch(() => []));
+const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const km = (a: { lat: number; lon: number }, c: City) => Math.hypot(a.lat - c[2], ((a.lon - c[3] + 540) % 360 - 180) * Math.cos((a.lat * Math.PI) / 180)) * 111;
+const say = (t: string) => ($("place-note").textContent = t);
+function goTo(p: Place, note = "") {
+  sky?.goTo(p);
+  $<HTMLFormElement>("where").hidden = true;
+  $("here").hidden = false;
+  say(note);
+}
+/** The name of the nearest city, or the coordinates */
+async function nameOf(lat: number, lon: number, within: number): Promise<string> {
+  const near = (await getCities()).map((c) => [km({ lat, lon }, c), c[0]] as const).sort((a, b) => a[0] - b[0])[0];
+  return near && near[0] < within ? near[1] : `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(lon).toFixed(1)}° ${lon < 0 ? "W" : "E"}`;
+}
+async function askPlace() {
+  const f = $<HTMLFormElement>("where");
+  f.hidden = false;
+  $("here").hidden = true;
+  $<HTMLInputElement>("city").focus();
+  const list = $("cities");
+  if (!list.childElementCount) for (const c of (await getCities()).slice(0, 700)) list.append(Object.assign(document.createElement("option"), { value: c[0] }));
+}
+$("place").onclick = () => void askPlace();
+$("here").onclick = () => {
+  say("One moment.");
+  // No answer from the browser (not allowed, or blocked in a preview): the clock still says roughly where you are
+  const guess = async () => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const c = (await getCities()).find((x) => x[4] === zone);
+    if (c) goTo({ name: c[0], lat: c[2], lon: c[3] }, `${c[0]} is my guess from your time zone. Your browser did not share the exact place.`);
+    else say("Your browser did not share your place.");
+    void askPlace();
+  };
+  let answered = false;
+  const once = (f: () => void) => () => {
+    if (!answered) f();
+    answered = true;
+  };
+  window.setTimeout(once(() => void guess()), 9000);
+  if (!navigator.geolocation) return once(() => void guess())();
+  navigator.geolocation.getCurrentPosition(
+    (p) => once(() => void nameOf(p.coords.latitude, p.coords.longitude, 40).then((name) => goTo({ name, lat: p.coords.latitude, lon: p.coords.longitude })))(),
+    once(() => void guess()),
     { maximumAge: 600_000, timeout: 8000 },
   );
+};
+$<HTMLFormElement>("where").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = plain($<HTMLInputElement>("city").value);
+  if (!q) return;
+  const all = await getCities();
+  const c = all.find((x) => plain(x[0]) === q) ?? all.find((x) => plain(x[0]).startsWith(q)) ?? all.find((x) => plain(x[0]).includes(q));
+  if (c) goTo({ name: c[0], lat: c[2], lon: c[3] });
+  else say("I don't know that city. Try a bigger one nearby, or click on the Earth.");
+};
+$("sky").onclick = async (e) => {
+  const r = $("sky").getBoundingClientRect();
+  const p = sky?.placeAt(e.clientX - r.left, e.clientY - r.top);
+  if (p) goTo({ ...p, name: await nameOf(p.lat, p.lon, 160) });
+};
 
 // ---------- down into the world ----------
 
@@ -79,8 +141,10 @@ function land(then?: () => void): Promise<void> {
       w.onYear = (y) => ($("story-year").textContent = `${y}`);
       await w.load();
       world = w;
+      if (DEBUG) Object.assign(window, { w3: w });
       $("start").hidden = true;
       show();
+      then?.();
       requestAnimationFrame(() => requestAnimationFrame(() => $("clouds").classList.remove("on")));
       document.body.classList.add("landed");
       $("title").focus({ preventScroll: true });
@@ -93,9 +157,9 @@ function land(then?: () => void): Promise<void> {
       throw e;
     }
   })();
-  return landing.then(then, () => {});
+  return landing.catch(() => {});
 }
-$("down").onclick = () => void land();
+$("down").onclick = () => void land(() => (calm ? undefined : tell(true)));
 
 // ---------- the panel ----------
 
@@ -130,7 +194,7 @@ function show() {
   document.body.classList.toggle("flying", !!world?.flying);
   $("story-year").hidden = !telling;
   for (const [id, b] of areaButtons) b.setAttribute("aria-pressed", String(!telling && !world?.flying && id === (area?.id ?? "")));
-  $("story").textContent = telling ? "Stop" : "Play my story";
+  $("story").textContent = world?.atEnd ? "Play again" : telling ? "Skip" : "Play my journey";
   $("fly").setAttribute("aria-pressed", String(!!world?.flying));
   more.replaceChildren();
   text.replaceChildren();
@@ -164,7 +228,7 @@ function show() {
   } else if (area) {
     title.textContent = area.name;
     when.textContent = area.when;
-    text.append(make("p", area.say));
+    if (area.say) text.append(make("p", area.say));
     const ul = make("ul");
     for (const s of SPOTS.filter((q) => q.area === area.id)) {
       const li = make("li");
@@ -178,27 +242,38 @@ function show() {
   } else {
     title.textContent = "My way so far";
     when.textContent = "";
-    text.append(make("p", "Left to right is time. The blue path is walked, over every summit I have reached. The hiker with the light is me, where the thesis begins."), make("p", matchMedia("(pointer: coarse)").matches ? "Move with one finger, zoom with two. Tap a name." : "Drag to move, scroll to zoom to the mouse, drag with the right button to turn. Click a name.", "soft"));
+    text.append(make("p", "Left to right is time. The blue path is done. The hiker with the light is me, at the foot of my thesis."), make("p", matchMedia("(pointer: coarse)").matches ? "Move with one finger, zoom with two. Tap a name." : "Drag to move, scroll to zoom to the mouse, drag with the right button to turn. Click a name.", "soft"));
   }
 }
 
 function stopped(id: string | null, end: boolean) {
   const s = SPOTS.find((q) => q.id === id);
-  $("title").textContent = end ? "Today" : (s?.name ?? "VIT Vellore");
-  $("when").textContent = end ? "Where the thesis begins" : (s?.when ?? "");
-  $("text").replaceChildren(make("p", end ? "Behind me: every summit so far. In front of me: the thesis, and then a job in Switzerland." : (s?.lines[0] ?? "")));
-  if (end) window.setTimeout(() => world?.telling && pick(""), 5000);
+  $("title").textContent = end ? "Now the big one" : (s?.name ?? "");
+  $("when").textContent = end ? "My Master's thesis, until May 2027" : (s?.when ?? "");
+  $("text").replaceChildren(make("p", end ? "The first steps are done. Behind this summit, above the clouds: a job in Switzerland." : (s?.lines[0] ?? "")));
+  if (!end) return;
+  $("story").textContent = "Play again";
+  const button = (t: string, f: () => void, look = "") => {
+    const b = make("button", t, look);
+    b.type = "button";
+    b.onclick = f;
+    return b;
+  };
+  $("more").replaceChildren(button("Open the thesis", () => pick("spot:thesis"), "go"), button("Look around", () => pick("")));
 }
-$("story").onclick = () => {
+/** at once = the clouds open right on the hug */
+function tell(atOnce = false) {
   if (!world) return;
-  if (world.telling) return pick("");
   current = "";
-  world.story();
+  world.story(atOnce);
   show();
-  $("title").textContent = "VIT Vellore";
-  $("when").textContent = "Where it starts";
-  $("text").replaceChildren(make("p", "Civil engineering, 2019. The first path goes up from here."));
-};
+  const home = SPOTS.find((q) => q.id === "home")!;
+  $("title").textContent = home.name;
+  $("when").textContent = home.when;
+  $("story-year").textContent = "2019";
+  $("text").replaceChildren(make("p", home.lines[0]));
+}
+$("story").onclick = () => (world?.telling && !world.atEnd ? pick("") : tell());
 $("fly").onclick = () => {
   if (!world) return;
   world.fly(!world.flying);
@@ -228,46 +303,8 @@ $<HTMLDialogElement>("play").addEventListener("close", () => {
   world?.start();
 });
 
-// ---------- ask, and the short version ----------
+// ---------- the short version ----------
 
-function say(who: "you" | "dev", text: string, more?: HTMLElement[]) {
-  const p = make("div", "", who);
-  p.append(make("p", text), ...(more ?? []));
-  $("ask-log").append(p);
-  p.scrollIntoView({ block: "end", behavior: calm ? "auto" : "smooth" });
-}
-function ask(question: string) {
-  const q = question.trim().slice(0, 200);
-  if (!q) return;
-  say("you", q);
-  const a = answer(q);
-  if (!a) return say("dev", "I have no answer prepared for that. Write to me and I will tell you.", [Object.assign(make("a", "Write to me"), { href: "mailto:devamss29@gmail.com" })]);
-  const more: HTMLElement[] = [];
-  if (a.go) {
-    const b = make("button", AREAS.some((x) => x.id === a.go) ? "Take me there" : "Show me the summit");
-    b.type = "button";
-    b.onclick = () => {
-      $<HTMLDialogElement>("ask").close();
-      const id = AREAS.some((x) => x.id === a.go) ? a.go! : `spot:${a.go}`;
-      void land(() => pick(id));
-    };
-    more.push(b);
-  }
-  if (a.link) more.push(Object.assign(make("a", a.link.text), { href: a.link.url }));
-  say("dev", a.text, more);
-}
-for (const e of [ENTRIES[1], ENTRIES[2], ENTRIES[3], ENTRIES[13]]) {
-  const b = make("button", e.ask);
-  b.type = "button";
-  b.onclick = () => ask(e.ask);
-  $("ask-ideas").append(b);
-}
-$<HTMLFormElement>("ask-form").onsubmit = (e) => {
-  e.preventDefault();
-  const i = $<HTMLInputElement>("ask-text");
-  ask(i.value);
-  i.value = "";
-};
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-open]")) b.onclick = () => $<HTMLDialogElement>(b.dataset.open!).showModal();
 for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", (e) => (e.target === d || (e.target as HTMLElement).closest("[data-close]")) && d.close());
 

@@ -2,19 +2,18 @@
 import { Quality } from "@/lib/quality";
 import * as THREE from "three";
 import { arrange, type Wish } from "@/components/mind/world/labels";
+import { openView } from "@/components/mind/world/follow";
 import { Pilot } from "@/components/mind/world/Pilot";
 import { WorldScene, type View } from "@/components/mind/world/WorldScene";
-import { LEGS, distanceAt, alongOf, leg, yearAt, stopsOf, walkOn, type AreaId, type Spot, type Walk, type Way } from "@/lib/climb";
+import { FIRST_STEPS, LEGS, WALK, distanceAt, alongOf, leg, reached, yearAt, stopsOf, walkOn, type AreaId, type Spot, type Walk, type Way } from "@/lib/climb";
 import { AREAS, SPOTS } from "@/places";
 import { hands } from "@/play";
 
 const HOME: View = { at: [4, 11, -6], far: 128, turn: -0.14, tilt: 0.215 };
 /** The path is walked up to where the thesis begins; in the story each place appears when he gets there. */
-const KNOTS: Way["knots"] = [[2019, 0], ...LEGS.flatMap((l, i): Way["knots"] => {
-  const s = SPOTS.find((q) => q.id === l.to && q.climbed);
-  return s ? [[s.from, i + 1]] : [];
-}), [2026.92, leg("thesis")], [2027.9, LEGS.length]];
-const WAY: Way = { knots: KNOTS, camps: [], here: leg("thesis"), now: 2026.97, end: 2027.9 };
+const T = leg("thesis");
+const KNOTS: Way["knots"] = [[2019, 0], ...reached().map((p): Way["knots"][number] => [p.from, p.s]), [2026.92, T], [2027.9, LEGS.length]];
+const WAY: Way = { knots: KNOTS, camps: [], here: T + FIRST_STEPS, now: 2026.97, end: 2027.9 };
 export type Goal = { area: AreaId | null; spot: Spot | null };
 const NOWHERE = 1e9;
 
@@ -24,6 +23,8 @@ export class World {
   private names = new Map<string, HTMLButtonElement>();
   private frame = 0;
   private walk: Walk | null = null;
+  private arrived = false;
+  private told = -1;
   private goal: Goal = { area: null, spot: null };
   private hiddenSpots = new Map<string, boolean>();
   flying = false;
@@ -87,16 +88,28 @@ export class World {
         this.fit();
       }
       if (this.walk) {
-        const stops = stopsOf(WAY);
+        const stops = this.stops();
         this.walk = walkOn(this.walk, Math.min(dt, 0.05), stops);
         const here = this.walk.d;
         const along = alongOf(here);
         const year = yearAt(WAY.knots, along);
         s.walkTo(along, year, false);
         this.onYear(Math.floor(year));
-        p.follow(s.devAt(), dt);
+        const end = here >= stops.at(-1)!.d;
+        if (!end) {
+          p.follow(s.devAt(), s.shot(here), this.walk.rest > 0 && here > 0 ? 0.68 : 1);
+          if (p.filming && here > 0.2) p.show(null);
+        } else if (!this.arrived) {
+          // At the foot of the thesis: the camera shows him, the summit, and the job behind it
+          this.arrived = true;
+          p.endFollow();
+          p.show(s.film("thesis"));
+        }
         const at = stops.find((q) => Math.abs(q.d - here) < 0.01);
-        if (at) this.onStop(at.id, here >= stops.at(-1)!.d);
+        if (at && this.told !== here) {
+          this.told = here;
+          this.onStop(at.id, end);
+        }
       } else if (!this.calm && !this.goal.area && !this.goal.spot) p.idle(t / 1000, dt);
       p.update(s.camera, dt, s.land.height, this.calm);
       s.draw({ time: t / 1000, calm: this.calm });
@@ -113,12 +126,12 @@ export class World {
       const story = !!this.walk;
       const near = p.free && v.far < 62;
       if (!this.flying && !story && !near && (p.free || (!this.goal.area && !this.goal.spot))) for (const a of AREAS) ask(a.id, a.at[0], a.at[1], a.at[2], 0, 2);
-      const shown = SPOTS.filter((q) => (story ? s.camera.position.distanceTo(point.set(...q.at)) < 70 && this.passed(q) : this.flying ? s.camera.position.distanceTo(point.set(...q.at)) < 90 : near ? Math.hypot(q.at[0] - v.x, q.at[2] - v.z) < v.far * 0.9 + 8 : this.goal.area && !p.free ? q.area === this.goal.area : q.id === "thesis"));
+      const shown = SPOTS.filter((q) => (this.arrived && story ? q.id === "thesis" || q.id === "job" : story ? s.camera.position.distanceTo(point.set(...q.at)) < 46 && this.passed(q) : this.flying ? s.camera.position.distanceTo(point.set(...q.at)) < 90 : near ? Math.hypot(q.at[0] - v.x, q.at[2] - v.z) < v.far * 0.9 + 8 : this.goal.area && !p.free ? q.area === this.goal.area : q.id === "thesis"));
       for (let k = 0; k < 4 && shown.length; k++) {
         const q = shown[turn++ % shown.length];
         this.hiddenSpots.set(q.id, s.hidden(q.at));
       }
-      for (const q of shown) if (q.id === this.goal.spot?.id ? !q.focus : !this.hiddenSpots.get(q.id)) ask(`spot:${q.id}`, q.at[0], q.at[1], q.at[2], q.look === "summit" ? 26 : 34, q.id === this.goal.spot?.id ? 3 : q.big ? 1.5 : 1);
+      for (const q of shown) if (q.id === this.goal.spot?.id ? !q.focus : !this.hiddenSpots.get(q.id)) ask(`spot:${q.id}`, q.at[0], q.at[1], q.at[2], story && !this.arrived ? 58 : q.look === "summit" ? 26 : 34, q.id === this.goal.spot?.id ? 3 : q.big ? 1.5 : 1);
       const r = this.room.getBoundingClientRect();
       const spots = arrange(wishes, { x: r.left, y: r.top, w: r.width, h: r.height }, []);
       for (const [key, b] of this.names) {
@@ -135,9 +148,11 @@ export class World {
   }
   /** In the story: only the summits he has already reached have a name */
   private passed(q: Spot) {
+    if (this.arrived && (q.id === "thesis" || q.id === "job")) return true;
+    if (q.id === "home") return false;
     const d = this.walk?.d ?? NOWHERE;
-    const i = leg(q.id);
-    return i >= 0 && distanceAt(i + 1) <= d + 0.5;
+    const p = reached().find((x) => x.id === q.id);
+    return !!p && distanceAt(p.s) <= d + 0.5;
   }
 
   go(goal: Goal) {
@@ -151,25 +166,37 @@ export class World {
     let v = HOME;
     if (spot) {
       const turn = AREAS.find((a) => a.id === spot.area)!.view.turn + 0.3;
-      const low = spot.look === "cabin";
+      const low = spot.look !== "summit" && spot.look !== "wall";
       const [dx, dz] = spot.focus ?? [0, 0];
-      v = { at: [spot.at[0] + dx, low ? spot.at[1] + 0.3 : spot.at[1] * 0.82, spot.at[2] + dz], far: spot.view, turn, tilt: low ? 0.24 : 0.22 };
+      v = { at: [spot.at[0] + dx, low ? spot.at[1] + (spot.focus ? 0.3 : 0.7) : spot.at[1] * 0.82, spot.at[2] + dz], far: spot.view, turn, tilt: low ? 0.24 : 0.22 };
     } else if (area) v = AREAS.find((a) => a.id === area)!.view;
     const ratio = this.canvas.clientWidth / this.canvas.clientHeight;
     const wide = spot ? (ratio < 1 ? 1.25 : 1) : ratio < 1 ? 1.5 : ratio < 1.4 ? 1.15 : 1;
     if (jump) this.pilot.to({ ...v, far: 220, tilt: 0.6 }, 1, true); // from high up, after the clouds
+    if (spot) v = openView(v, spot.at, this.scene.land.height);
     this.pilot.to(v, wide);
   }
-  story() {
+  /** at once = the clouds open right on the hug */
+  story(atOnce = false) {
     this.land();
     this.goal = { area: null, spot: null };
-    this.walk = { d: 0, rest: 2 };
+    this.walk = { d: 0, rest: atOnce ? WALK.hug + 1.5 : WALK.hug };
+    this.arrived = false;
+    this.told = -1;
+    this.pilot.show(this.scene.film("hug"), atOnce);
   }
   stopStory() {
     if (!this.walk) return;
     this.walk = null;
     this.pilot.endFollow();
     this.scene.walkTo(WAY.here, NOWHERE, true);
+  }
+  stops() {
+    return stopsOf(WAY);
+  }
+  /** the story has reached the thesis */
+  get atEnd() {
+    return !!this.walk && this.arrived;
   }
   get telling() {
     return !!this.walk;

@@ -1,10 +1,29 @@
-// The first picture: the Earth as it is now (real day and night), and the satellites that watch it, where they are at this moment.
+// The first picture: the Earth as it is now (real day and night), and the one satellite that flies over the visitor next, with its way to him.
 import * as THREE from "three";
 import { eciToEcf, eciToGeodetic, ecfToLookAngles, gstime, json2satrec, propagate, type SatRec } from "satellite.js";
 
-type Sat = { name: string; rec: SatRec; dot: THREE.Mesh; label: HTMLElement; epoch: number };
-export type Above = { name: string; up: number }[];
+type Sat = { name: string; rec: SatRec; epoch: number };
+export type Pass = { name: string; does: string; at: number };
+export type Place = { lat: number; lon: number; name: string };
+/** What it is good for, in one line */
+const DOES: [RegExp, string][] = [
+  [/Sentinel-1/, "Radar. It sees through clouds, day and night."],
+  [/Sentinel-2/, "Photographs all land in 13 colours, 10 m per pixel."],
+  [/Sentinel-3/, "Measures the temperature and colour of land and sea."],
+  [/Sentinel-5P/, "Measures air pollution."],
+  [/Landsat/, "Its family has photographed the Earth since 1972."],
+  [/ISS/, "The space station. People are on board."],
+  [/Tiangong/, "The Chinese space station. People are on board."],
+  [/EnMAP/, "Splits light into more than 200 colours."],
+  [/Aqua/, "Follows water through air, land and sea."],
+  [/ICESat/, "Measures the height of ice with a laser."],
+  [/SWOT/, "Measures the height of rivers, lakes and seas."],
+  [/TerraSAR/, "Radar with very sharp pictures."],
+  [/Biomass/, "Radar that weighs forests."],
+  [/Metop/, "Feeds the weather forecast."],
+];
 const RAD = Math.PI / 180;
+const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const KM = 6371;
 /** Latitude, longitude -> a point; +z is 0 E, +x is 90 E, y is north */
 const at = (lat: number, lon: number, r = 1) => new THREE.Vector3(Math.cos(lat * RAD) * Math.sin(lon * RAD) * r, Math.sin(lat * RAD) * r, Math.cos(lat * RAD) * Math.cos(lon * RAD) * r);
@@ -36,12 +55,20 @@ export class Sky {
   private frame = 0;
   private pin = new THREE.Mesh(new THREE.RingGeometry(0.62, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffa44d, side: THREE.DoubleSide }));
   private pinName = document.createElement("span");
+  private satName = document.createElement("span");
+  private sat = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  private glow = new THREE.Mesh(new THREE.SphereGeometry(0.02, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffa44d, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  private track: THREE.Mesh | null = null;
+  private tint = { now: { value: 0 } };
+  private next: { sat: Sat; at: number; from: number; to: number } | null = null;
   private last = 0;
   private spin = 0;
   private fall = -1;
   private done: (() => void) | null = null;
   private gone = false;
-  place = { lat: 47.37, lon: 8.54, name: "Zurich" };
+  place: Place = { lat: 47.37, lon: 8.55, name: "Zurich" };
+  private seen = { lat: 47.37, lon: 8.55 }; // glides to the place
+  onPass: (p: Pass | null) => void = () => {};
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -79,25 +106,22 @@ export class Sky {
     };
     [this.u.day.value, this.u.cloud.value, this.u.water.value] = await Promise.all([get("data/earth.webp"), get("data/clouds.webp"), get("../textures/earth_specular_2048.jpg")]);
     const list = (await (await fetch("data/satellites.json")).json()) as Record<string, string | number>[];
-    const g = new THREE.SphereGeometry(0.0075, 10, 8);
     for (const o of list) {
       try {
-        const rec = json2satrec(o as never);
-        const dot = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: /SENTINEL|LANDSAT|ENMAP|TERRASAR|AQUA|ICESAT|BIOMASS|METOP/.test(String(o.OBJECT_NAME)) ? 0xffa44d : 0xffffff }));
-        const label = document.createElement("span");
-        label.textContent = nice(String(o.OBJECT_NAME));
-        this.names.append(label);
-        this.scene.add(dot);
-        this.sats.push({ name: label.textContent, rec, dot, label, epoch: Date.parse(`${o.EPOCH}Z`) });
+        this.sats.push({ name: nice(String(o.OBJECT_NAME)), rec: json2satrec(o as never), epoch: Date.parse(`${o.EPOCH}Z`) });
       } catch {
         /* one satellite less */
       }
     }
+    this.scene.add(this.sat, this.glow);
+    this.satName.className = "sat";
+    this.names.append(this.satName);
     this.scene.add(this.pin);
     this.pinName.className = "pin";
     this.names.append(this.pinName);
     this.resize();
     new ResizeObserver(() => this.resize()).observe(this.canvas);
+    this.look();
     this.frame = requestAnimationFrame(this.draw);
   }
   /** Days since the orbits were measured. After about two weeks the positions are only roughly right. */
@@ -113,12 +137,57 @@ export class Sky {
     const look = ecfToLookAngles({ latitude: this.place.lat * RAD, longitude: this.place.lon * RAD, height: 0.4 }, eciToEcf(r.position, gmst));
     return { p: at(geo.latitude / RAD, geo.longitude / RAD, 1 + geo.height / KM), up: look.elevation / RAD };
   }
-  /** Who is above the horizon now, and who comes next */
-  above(now = new Date()): { here: Above; next: { name: string; minutes: number } | null } {
-    const here = this.sats.map((s) => ({ name: s.name, up: this.spotOf(s, now)?.up ?? -90 })).filter((s) => s.up > 5).sort((a, b) => b.up - a.up);
-    let next: { name: string; minutes: number } | null = null;
-    for (let m = 1; m < 180 && !next; m++) for (const s of this.sats) if (!here.some((h) => h.name === s.name) && (this.spotOf(s, new Date(now.getTime() + m * 60_000))?.up ?? -90) > 5) next ??= { name: s.name, minutes: m };
-    return { here, next };
+  goTo(place: Place) {
+    this.place = place;
+    this.look();
+  }
+  /** Which satellite is the next one high over this place, and when exactly? */
+  private look(now = Date.now()) {
+    this.next = null;
+    const up = (s: Sat, t: number) => this.spotOf(s, new Date(t))?.up ?? -90;
+    const MIN = 60_000;
+    const last = this.sats.map((s) => [up(s, now - MIN), up(s, now)]);
+    for (let m = 1; m < 900 && !this.next; m++) {
+      this.sats.forEach((s, i) => {
+        const u = up(s, now + m * MIN);
+        const [a, b] = last[i];
+        last[i] = [b, u];
+        if (b < 24 || b < a || b < u) return; // only the highest minute of a pass counts
+        let t = now + (m - 1) * MIN;
+        for (const step of [20_000, 6000, 2000, 700]) for (let k = 0; k < 6; k++) t = up(s, t + step) > up(s, t) ? t + step : up(s, t - step) > up(s, t) ? t - step : t;
+        if (t > now + 4000 && up(s, t) > 30 && (!this.next || t < this.next.at)) this.next = { sat: s, at: t, from: 0, to: 0 };
+      });
+    }
+    this.drawTrack(now);
+    const n = this.next as { sat: Sat; at: number } | null;
+    this.satName.textContent = n?.sat.name ?? "";
+    this.onPass(n && { name: n.sat.name, does: DOES.find(([k]) => k.test(n.sat.name))?.[1] ?? "", at: n.at });
+  }
+  /** Its way to the visitor: a thin line that ends over him */
+  private drawTrack(now: number) {
+    this.track?.geometry.dispose();
+    if (this.track) this.scene.remove(this.track);
+    this.track = null;
+    const n = this.next;
+    if (!n) return;
+    [n.from, n.to] = [Math.max(now, n.at - 34 * 60_000), n.at + 70_000];
+    const points = Array.from({ length: 90 }, (_, i) => this.spotOf(n.sat, new Date(n.from + ((n.to - n.from) * i) / 89))?.p).filter((p): p is THREE.Vector3 => !!p);
+    if (points.length < 9) return;
+    const m = new THREE.ShaderMaterial({
+      uniforms: this.tint, transparent: true, depthWrite: false,
+      vertexShader: "varying float t;void main(){t=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: "uniform float now;varying float t;void main(){float a=t<now?0.:.32+.68*smoothstep(.45,1.,t);gl_FragColor=vec4(1.,.66,.33,a*smoothstep(1.,.985,t));}",
+    });
+    this.track = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 260, 0.0024, 6), m);
+    this.track.frustumCulled = false;
+    this.scene.add(this.track);
+  }
+  /** The place on the Earth under the mouse. null = beside the Earth */
+  placeAt(px: number, py: number): { lat: number; lon: number } | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((px / this.canvas.clientWidth) * 2 - 1, 1 - (py / this.canvas.clientHeight) * 2), this.camera);
+    const p = ray.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), 1), new THREE.Vector3());
+    return p && { lat: Math.asin(p.y) / RAD, lon: Math.atan2(p.x, p.z) / RAD };
   }
 
   private resize() {
@@ -148,12 +217,17 @@ export class Sky {
     }
     const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
     const wide = w > h * 1.1;
+    // Glides to a new place, the short way around the Earth
+    const step = this.calm ? 1 : 1 - Math.exp(-dt * 2.4);
+    this.seen.lat += (this.place.lat - this.seen.lat) * step;
+    this.seen.lon += (((this.place.lon - this.seen.lon + 540) % 360) - 180) * step;
+    const here = this.seen;
     // Above the visitor, a little to the south, so that his place lies in the upper middle of the Earth
     if (this.fall >= 0) this.fall = Math.min(1, this.fall + dt / (this.calm ? 0.4 : 3.1));
     const f = Math.max(0, this.fall);
     const e = f * f * f * (f * (f * 6 - 15) + 10);
-    const from = at(this.place.lat - 19 * (1 - e), this.place.lon - 6 * Math.cos(this.spin) * (1 - e) + (wide ? -7 : 0) * (1 - e));
-    const target = { lat: 46.8 * e + this.place.lat * (1 - e), lon: 9.84 * e + this.place.lon * (1 - e) };
+    const from = at(Math.max(-70, here.lat - 19 * (1 - e)), here.lon - 6 * Math.cos(this.spin) * (1 - e) + (wide ? -7 : 0) * (1 - e));
+    const target = { lat: 46.8 * e + here.lat * (1 - e), lon: 9.84 * e + here.lon * (1 - e) };
     const far = 3.5 * (1 - e) ** 1.6 + 1.012;
     const dir = from.multiplyScalar(1 - e).add(at(target.lat, target.lon).multiplyScalar(e)).normalize();
     this.camera.position.copy(dir).multiplyScalar(wide ? far : far * 1.12 - 0.12);
@@ -176,14 +250,20 @@ export class Sky {
     this.pinName.style.opacity = seen && e < 0.05 ? "1" : "0";
     this.pinName.style.transform = `translate(${(pinAt.x + 14).toFixed(1)}px,${(pinAt.y - 13).toFixed(1)}px)`;
 
-    const taken: { x: number; y: number }[] = seen ? [pinAt] : [];
-    for (const s of this.sats) {
-      const q = this.spotOf(s, now);
-      const p = q?.p;
-      if (!p) continue;
-      s.dot.position.copy(p);
-      const size = this.camera.position.distanceTo(p) * 0.36;
-      s.dot.scale.setScalar(size * (q.up > 5 ? 1.5 : 1));
+    // The satellite: where it is now, on its line
+    const n = this.next;
+    if (n && Date.now() > n.at + 60_000) this.look();
+    const p = n && this.spotOf(n.sat, now)?.p;
+    this.sat.visible = this.glow.visible = !!p && e < 0.6;
+    if (this.track) this.track.visible = e < 0.3;
+    let shown = false;
+    if (n && p) {
+      this.tint.now.value = clamp((now.getTime() - n.from) / (n.to - n.from));
+      const size = this.camera.position.distanceTo(p) * 0.42;
+      this.sat.position.copy(p);
+      this.sat.scale.setScalar(size);
+      this.glow.position.copy(p);
+      this.glow.scale.setScalar(size * (1 + (this.calm ? 0 : 0.18 * Math.sin(t / 420))));
       // behind the Earth?
       const c = this.camera.position;
       const ray = p.clone().sub(c);
@@ -192,17 +272,14 @@ export class Sky {
       const b = c.dot(ray);
       const hit = b * b - (c.lengthSq() - 1);
       const hidden = hit > 0 && -b - Math.sqrt(hit) < len;
-            const v = p.clone().project(this.camera);
+      const v = p.clone().project(this.camera);
       const [x, y] = [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
-      s.dot.visible = !hidden && e < 0.6 && (wide || y > h * 0.47);
-      const free = !hidden && e < 0.05 && x > (wide ? w * 0.42 : 8) && x < w - 90 && y > (wide ? 70 : h * 0.44) && y < h - 60 && taken.every((o) => Math.abs(o.y - y) > 18 || Math.abs(o.x - x) > 96);
-      s.label.style.opacity = free ? "1" : "0";
-      if (free) {
-        taken.push({ x, y });
-        s.label.style.transform = `translate(${(x + 9).toFixed(1)}px,${(y - 10).toFixed(1)}px)`;
-        s.label.classList.toggle("up", q.up > 5);
-      }
+      shown = !hidden && e < 0.05 && x > 8 && x < w - 60 && y > 60 && y < h - 40;
+      const left = x > w - 190;
+      this.satName.style.transform = `translate(${(x + (left ? -14 : 14)).toFixed(1)}px,${(y - 14).toFixed(1)}px)${left ? " translateX(-100%)" : ""}`;
+      if (Math.hypot(x - pinAt.x, y - pinAt.y) < 60) this.pinName.style.opacity = "0";
     }
+    this.satName.style.opacity = shown ? "1" : "0";
     this.renderer.render(this.scene, this.camera);
     if (this.fall >= 1 && this.done) {
       this.done();

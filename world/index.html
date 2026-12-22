@@ -17,8 +17,6 @@
 <body>
 <header>
   <button type="button" data-open="short">30-second version</button>
-  <button type="button" data-open="ask">Ask</button>
-  <a href="../CV_DevShreeSaini.pdf">CV</a>
   <a href="../index.html">Classic page</a>
 </header>
 
@@ -27,9 +25,16 @@
   <div id="sky-names" aria-hidden="true"></div>
   <div class="hello">
     <h1><canvas id="name" aria-hidden="true"></canvas><span class="hidden">Dev Shree Saini</span><span id="cell" aria-hidden="true"></span></h1>
-    <p class="lead">I turn satellite and terrain data into maps of natural hazards. Geomatics, ETH Zurich.</p>
-    <button type="button" id="down" class="go">Fly down</button>
-    <p class="above"><span id="above"></span> <button type="button" id="here">Use my place</button> <span id="above-note"></span></p>
+    <button type="button" id="down" class="go">See my journey</button>
+    <div id="next" hidden>
+      <p class="soft">Next over <button type="button" id="place" title="Change the place"></button></p>
+      <p class="pass"><b id="sat"></b> <small>in</small> <span id="in" role="timer"></span></p>
+      <p class="soft" id="does"></p>
+      <button type="button" id="here">Use my place</button>
+      <form id="where" hidden><input id="city" list="cities" aria-label="City" placeholder="City" maxlength="60" autocomplete="off"><button>Go</button></form>
+      <datalist id="cities"></datalist>
+      <p id="place-note" role="status"></p>
+    </div>
   </div>
 </main>
 
@@ -55,24 +60,15 @@
 
 <dialog id="short" aria-labelledby="short-h">
   <button type="button" data-close class="close">Close</button>
-  <div class="who"><img src="../dsaini.jpg" alt="" width="112" height="112"><div><h2 id="short-h">Dev Shree Saini</h2><p>Master's student in Geomatics Engineering at ETH Zurich. Looking for a graduate role or an internship in Switzerland from May 2027.</p></div></div>
+  <div class="who"><img src="../dsaini.jpg" alt="" width="112" height="112"><div><h2 id="short-h">Dev Shree Saini</h2><p>Master's student in Geomatics at ETH Zurich. I finish in May 2027 and look for a job in Switzerland.</p></div></div>
   <dl>
-    <dt>Now</dt><dd>Thesis on avalanche release areas with deep learning, ETH and WSL-SLF Davos. One day a week at the University of Zurich on BioScale, a mission concept of ESA.</dd>
-    <dt>Before</dt><dd>Research assistant at ETH Space Geodesy. Interns at IIRS (ISRO), India, and Concordia University, Montréal. Civil engineering at VIT Vellore, second of about 150.</dd>
-    <dt>Tools</dt><dd>Python, PyTorch, XGBoost, xarray, GeoPandas, Rasterio, QGIS. Sentinel-1 and 2, EnMAP, ERA5, GNSS, terrain models.</dd>
-    <dt>Papers</dt><dd>Four in journals, two as first author. The newest: MapSAM2, IEEE TGRS 2026, as a co-author.</dd>
-    <dt>Languages</dt><dd>English C1, Hindi, German A2.</dd>
+    <dt>Thesis</dt><dd>Finding where avalanches can start, with deep learning on terrain models. With SLF Davos.</dd>
+    <dt>Work</dt><dd>University of Zurich, ETH Zurich, ISRO in India, Concordia University in Canada.</dd>
+    <dt>Papers</dt><dd>4 in journals, 2 as first author.</dd>
+    <dt>Skills</dt><dd>Python, PyTorch, Sentinel-1 and 2, GNSS, QGIS.</dd>
+    <dt>Languages</dt><dd>English C1, German A2, Hindi.</dd>
   </dl>
-  <p class="links"><a class="go" href="../CV_DevShreeSaini.pdf">Download CV</a><a href="mailto:devamss29@gmail.com">devamss29@gmail.com</a><a href="https://www.linkedin.com/in/devshreesaini" target="_blank" rel="noopener">LinkedIn</a><a href="../index.html#projects">All projects</a></p>
-</dialog>
-
-<dialog id="ask" aria-labelledby="ask-h">
-  <button type="button" data-close class="close">Close</button>
-  <h2 id="ask-h">Ask me something</h2>
-  <p class="soft">These answers are prepared. There is no AI behind them, and your question stays in your browser.</p>
-  <div id="ask-log" aria-live="polite"></div>
-  <div id="ask-ideas"></div>
-  <form id="ask-form"><input id="ask-text" aria-label="Your question" placeholder="Your question" maxlength="200" autocomplete="off"><button class="go">Ask</button></form>
+  <p class="links"><a class="go" href="../CV_DevShreeSaini.pdf">Download CV</a><a href="mailto:devamss29@gmail.com">devamss29@gmail.com</a><a href="https://www.linkedin.com/in/devshreesaini" target="_blank" rel="noopener">LinkedIn</a></p>
 </dialog>
 
 <dialog id="play" aria-labelledby="play-title">

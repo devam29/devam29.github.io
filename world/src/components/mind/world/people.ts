@@ -12,7 +12,7 @@ export class Person extends THREE.Group {
   private hips = new THREE.Group();
   readonly legs: THREE.Mesh[] = [];
   readonly arms: THREE.Mesh[] = [];
-  constructor(material: THREE.Material, coat: P3, trousers: P3, look = 0, pack?: P3) {
+  constructor(material: THREE.Material, coat: P3, trousers: P3, look = 0, pack?: P3, skirt = false) {
     super();
     const skin = SKIN[look % SKIN.length];
     const body = shape([
@@ -22,6 +22,7 @@ export class Person extends THREE.Group {
       box([-0.072, 0.84, -0.075], [0.072, 0.98, 0.08], skin, 0.12),
       box([-0.08, 0.93, -0.088], [0.08, 1.01, 0.06], HAIR, 0.25),
       box([-0.08, 0.86, -0.09], [0.08, 0.95, -0.03], HAIR),
+      ...(skirt ? [box([-0.17, 0.02, -0.13], [0.17, 0.5, 0.13], coat, 0.35), box([0.02, 0.5, -0.09], [0.13, 0.81, 0.095], trousers, 0.1), box([-0.075, 0.82, -0.12], [0.075, 0.97, -0.06], HAIR, 0.2)] : []),
       ...(pack ? [box([-0.11, 0.5, -0.24], [0.11, 0.83, -0.08], pack, 0.15)] : []),
     ]);
     const leg = shape([box([-0.05, -0.42, -0.05], [0.05, 0.03, 0.055], trousers, -0.15), box([-0.05, -0.46, -0.055], [0.05, -0.4, 0.12], [0.03, 0.025, 0.02])]);
@@ -63,6 +64,14 @@ export class Person extends THREE.Group {
   }
   jump(h: number) {
     this.hips.position.y = h;
+  }
+  /** Both arms around somebody in front */
+  hug(on: number) {
+    this.arms.forEach((a, i) => a.rotation.set(-1.25 * on, 0, (i ? 0.12 : -0.12) - (i ? 1 : -1) * 0.62 * on));
+  }
+  /** One arm up, waving */
+  wave(t: number, on: number) {
+    this.arms[1].rotation.set(-0.15 * on, 0, 0.12 + on * (2.45 + 0.28 * Math.sin(t * 7)));
   }
 }
 
@@ -226,4 +235,164 @@ export function lakeLife(material: THREE.Material, ground: Ground, at: { chess: 
   }
 
   return { group, tick: (t) => ticks.forEach((f) => f(t)) };
+}
+
+/** A pug: fawn, black mask, curled tail, legs that are a bit too short */
+class Pug extends THREE.Group {
+  private legs: THREE.Mesh[] = [];
+  private tail: THREE.Mesh;
+  private body = new THREE.Group();
+  private head: THREE.Mesh;
+  constructor(material: THREE.Material) {
+    super();
+    const [FAWN, DARK]: P3[] = [[0.4, 0.25, 0.13], [0.02, 0.016, 0.014]];
+    const mesh = (parts: Parameters<typeof shape>[0]) => new THREE.Mesh(shape(parts), material);
+    this.body.add(mesh([box([-0.085, 0.1, -0.16], [0.085, 0.27, 0.14], FAWN, 0.2), box([-0.075, 0.13, 0.1], [0.075, 0.29, 0.18], FAWN, 0.25), box([-0.078, 0.235, 0.115], [0.078, 0.262, 0.185], [0.75, 0.08, 0.05])]));
+    this.head = mesh([
+      box([-0.085, -0.06, -0.06], [0.085, 0.1, 0.075], FAWN, 0.2),
+      box([-0.052, -0.055, 0.06], [0.052, 0.03, 0.115], DARK, 0.15),
+      box([-0.07, 0.035, 0.062], [-0.032, 0.066, 0.082], DARK),
+      box([0.032, 0.035, 0.062], [0.07, 0.066, 0.082], DARK),
+      box([-0.105, 0.03, -0.03], [-0.07, 0.105, 0.03], DARK, 0.3),
+      box([0.07, 0.03, -0.03], [0.105, 0.105, 0.03], DARK, 0.3),
+    ]);
+    this.head.position.set(0, 0.33, 0.19);
+    this.tail = mesh([box([-0.022, 0, -0.022], [0.022, 0.09, 0.022], FAWN), box([-0.022, 0.07, -0.022], [0.022, 0.11, 0.07], FAWN), box([-0.022, 0.03, 0.04], [0.022, 0.08, 0.075], FAWN)]);
+    this.tail.position.set(0, 0.25, -0.15);
+    this.body.add(this.head, this.tail);
+    for (const [x, z] of [[-0.055, 0.1], [0.055, 0.1], [-0.055, -0.11], [0.055, -0.11]]) {
+      const l = mesh([box([-0.024, -0.13, -0.024], [0.024, 0.02, 0.028], FAWN), box([-0.026, -0.14, -0.024], [0.026, -0.11, 0.036], DARK)]);
+      l.position.set(x, 0.14, z);
+      this.legs.push(l);
+      this.body.add(l);
+    }
+    this.add(this.body);
+  }
+  /** run 0..1 = how fast, hop = jumps up at somebody, sits = waits */
+  move(t: number, run: number, hop: number, sits: boolean) {
+    this.tail.rotation.z = Math.sin(t * 17) * (sits ? 0.35 : 0.7);
+    this.legs.forEach((l, i) => (l.rotation.x = run * 0.9 * Math.sin(t * 16 + (i % 3 ? Math.PI : 0)) - (hop && i < 2 ? 1.1 : 0)));
+    this.body.rotation.x = hop ? -0.55 : sits ? -0.32 : 0;
+    this.body.position.y = run * 0.03 * Math.abs(Math.sin(t * 16)) + hop * 0.09 * Math.abs(Math.sin(t * 6)) + (sits ? 0.015 : 0);
+    this.head.rotation.set(sits || hop ? 0.25 : 0, 0, 0.18 * Math.sin(t * 0.9));
+  }
+}
+
+/** Home at the lake, with mother, father, his younger brother and the pug. hug: 1 = they hold him, 0 = he is on his way; far = how far away he is */
+export function homeLife(material: THREE.Material, ground: Ground, house: P3, start: [number, number]): { group: THREE.Group; tick: (t: number, hug: number, far: number, away: boolean, him: THREE.Vector3) => void } {
+  const group = new THREE.Group();
+  const [sx, sz] = start;
+  const toHouse = Math.atan2(house[0] - sx, house[2] - sz);
+  const side = 1.8; // they stand so that the camera of the first scene sees the hug from the side
+  const place = (p: Person, turn: number, r: number, size: number) => {
+    const [x, z] = [sx + Math.sin(side + turn) * r, sz + Math.cos(side + turn) * r];
+    p.position.set(x, ground(x, z), z);
+    p.scale.setScalar(TALL * size);
+  };
+  const mother = new Person(material, [0.62, 0.08, 0.16], [0.85, 0.5, 0.08], 0, undefined, true);
+  const father = new Person(material, [0.82, 0.8, 0.74], [0.3, 0.28, 0.26], 1);
+  const brother = new Person(material, [0.05, 0.42, 0.4], [0.09, 0.11, 0.2], 2);
+  const family = [mother, father, brother];
+  const tall = [0.94, 1.03, 0.82];
+  const dog = new Pug(material);
+  dog.scale.setScalar(TALL * 0.95); // a little too big, so that he can be found
+  const dogAt = { x: sx + 0.5, z: sz + 0.1, last: 0 };
+  group.add(...family, dog);
+  const look = (p: Person, x: number, z: number) => (p.rotation.y = Math.atan2(x - p.position.x, z - p.position.z));
+  return {
+    group,
+    tick: (t, hug, far, away, him) => {
+      // Close to him while they hug; one step back when he goes
+      place(mother, 0, mix(0.42, 0.16, hug), tall[0]);
+      place(father, 1.25, mix(0.55, 0.19, hug), tall[1]);
+      place(brother, 2.75, mix(0.62, 0.25, hug), tall[2]);
+      const [x, z] = away && far < 60 ? [him.x, him.z] : [sx - Math.sin(toHouse) * 9, sz - Math.cos(toHouse) * 9];
+      for (const p of family) look(p, x, z);
+      const waving = away && hug < 0.05 && far < 45 ? 1 : 0;
+      for (const [i, p] of family.entries()) {
+        if (hug > 0.02) p.hug(hug);
+        else if (waving) {
+          p.hug(0);
+          p.wave(t + i * 0.7, 1);
+        } else {
+          p.hug(0);
+          p.reach(0.06 + 0.03 * Math.sin(t * 0.8 + i), 0.06);
+        }
+        p.rotation.z = hug * 0.03 * Math.sin(t * 1.1 + i * 2);
+      }
+      // The pug: jumps up at him while they hug, runs along for a while, then sits down and looks after him
+      const dt = Math.min(0.1, Math.max(0, t - dogAt.last));
+      dogAt.last = t;
+      const LEASH = 6.5;
+      let goal: [number, number] = [sx + 0.62, sz + 0.12];
+      if (hug > 0.5) goal = [sx + 0.46, sz + 0.2];
+      else if (away && far < LEASH) goal = [him.x + 0.45, him.z + 0.35];
+      else if (away && far < 40) goal = [dogAt.x, dogAt.z];
+      const [dx, dz] = [goal[0] - dogAt.x, goal[1] - dogAt.z];
+      const d = Math.hypot(dx, dz);
+      const go = d > 40 || !dt ? d : Math.min(d, dt * Math.min(11.5, 1.5 + d * 6));
+      if (d > 0.01) [dogAt.x, dogAt.z] = [dogAt.x + (dx / d) * go, dogAt.z + (dz / d) * go];
+      const runs = d > 0.08;
+      dog.position.set(dogAt.x, ground(dogAt.x, dogAt.z), dogAt.z);
+      dog.rotation.y = runs ? Math.atan2(dx, dz) : Math.atan2((hug > 0.5 || away ? him.x : sx) - dogAt.x, (hug > 0.5 || away ? him.z : sz) - dogAt.z);
+      dog.move(t, runs ? 1 : 0, !runs && hug > 0.5 ? 1 : 0, !runs && hug <= 0.5);
+    },
+  };
+}
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** A small open-air stage next to the path: a screen with a chart, a speaker, and five people who listen */
+export function stage(material: THREE.Material, ground: Ground, at: [number, number], face: [number, number], kind: number): { group: THREE.Group; tick: (t: number, he: boolean) => void } {
+  const group = new THREE.Group();
+  const [fx, fz] = face;
+  const turn = Math.atan2(fx, fz);
+  /** a = towards the audience, b = to the side */
+  const spot = (a: number, b: number) => [at[0] + fx * a - fz * b, at[1] + fz * a + fx * b] as const;
+  const put = <T extends THREE.Object3D>(o: T, a: number, b: number, r: number, size = TALL) => {
+    const [x, z] = spot(a, b);
+    o.position.set(x, ground(x, z), z);
+    o.rotation.y = r;
+    o.scale.setScalar(size);
+    group.add(o);
+    return o;
+  };
+  const DARK: P3 = [0.03, 0.05, 0.08];
+  const bars = [[0.3, 0.55, 0.42, 0.75, 0.6], [0.2, 0.3, 0.75, 0.5, 0.25], [0.65, 0.5, 0.72, 0.4, 0.8]][kind % 3];
+  const screen = new THREE.Mesh(
+    shape([
+      box([-0.95, -0.6, -0.05], [-0.88, 1.75, 0.02], WOOD),
+      box([0.88, -0.6, -0.05], [0.95, 1.75, 0.02], WOOD),
+      box([-1.02, 0.62, -0.02], [1.02, 1.8, 0.04], [0.72, 0.76, 0.8]),
+      box([-0.96, 0.68, 0.03], [0.96, 1.74, 0.05], DARK),
+      ...bars.map((h, i) => box([-0.72 + i * 0.3, 0.8, 0.05], [-0.54 + i * 0.3, 0.8 + h * 0.8, 0.065], i === 2 ? [0.95, 0.4, 0.05] : [0.1, 0.55, 0.95])),
+    ]),
+    material,
+  );
+  put(screen, -0.75, 0, turn, 0.95);
+  const speaker = put(new Person(material, [0.85, 0.28, 0.02], [0.05, 0.07, 0.12], 0), 0, 0, turn);
+  const coats: P3[] = [[0.12, 0.3, 0.45], [0.5, 0.42, 0.3], [0.4, 0.08, 0.1], [0.14, 0.34, 0.2], [0.45, 0.45, 0.5]];
+  const seats = [[1.25, -0.5], [1.25, 0], [1.25, 0.5], [1.85, -0.26], [1.85, 0.26]] as const;
+  const crowd = seats.map(([a, b], i) => {
+    put(new THREE.Mesh(shape([box([-0.13, -0.3, -0.11], [0.13, 0.2, 0.11], WOOD)]), material), a, b, turn);
+    return put(new Person(material, coats[(i + kind) % 5], [0.06, 0.07, 0.1], i + kind).sit(), a, b, turn + Math.PI);
+  });
+  return {
+    group,
+    tick: (t, he) => {
+      speaker.visible = !he; // in the story he comes by himself
+      talk(speaker, t);
+      crowd.forEach((p, i) => {
+        const clap = he && Math.sin(t * 0.9) > 0.2 ? 1 : 0;
+        p.reach(clap ? 0.75 : 0.32);
+        const c = clap * (0.42 + 0.2 * Math.sin(t * 13 + i));
+        p.arms[0].rotation.z = -0.12 + c;
+        p.arms[1].rotation.z = 0.12 - c;
+      });
+    },
+  };
+}
+/** Somebody who explains a picture behind him */
+export function talk(p: Person, t: number) {
+  p.reach(0.35 + 0.25 * Math.sin(t * 1.7), 0.5 + 0.55 * Math.max(0, Math.sin(t * 0.8)));
+  p.arms[1].rotation.z = 0.12 + 0.7 * Math.max(0, Math.sin(t * 0.8));
 }
