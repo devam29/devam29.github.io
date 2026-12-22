@@ -1,0 +1,45 @@
+# Fresh satellite orbits, once a week. Without them the "Next over ..." times get rough after about two weeks.
+# To run it now: Actions > Satellite orbits > Run workflow
+name: Satellite orbits
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Monday, 04:17 UTC
+  workflow_dispatch:
+  push: # also when the job itself was changed, as a test
+    branches: [main]
+    paths: [".github/workflows/orbits.yml", "world/scripts/orbits.mjs"]
+
+permissions:
+  contents: write # commit the new file
+  pages: write # publish the site again
+
+concurrency: orbits
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Load the orbits
+        run: node world/scripts/orbits.mjs
+      - name: Save them, if something is new
+        id: save
+        run: |
+          if git diff --quiet -- world/data/satellites.json; then
+            echo "Nothing new."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Satellite orbits of $(date -u +%Y-%m-%d)" -- world/data/satellites.json
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "new=yes" >> "$GITHUB_OUTPUT"
+      - name: Publish the site again
+        # A commit made by a job does not always start the publishing by itself
+        if: steps.save.outputs.new == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
