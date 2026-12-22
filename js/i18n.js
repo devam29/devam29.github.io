@@ -370,7 +370,9 @@ const I18N_DICT = {
     [`Long-time player`]: [`Langjähriger Spieler`, `Joueur de longue date`],
     [`Cooking`]: [`Kochen`, `Cuisine`],
     [`Indian fusion`]: [`Indische Fusionsküche`, `Cuisine fusion indienne`],
-    [`Writing`]: [`Schreiben`, `Écriture`],
+    [`Writing`]: [`Schreiben`, `Écriture`],
+
+
 
     // ---------- contact, footer ----------
     [`GET IN TOUCH`]: [`KONTAKT`, `CONTACT`],
@@ -476,6 +478,7 @@ const I18N_DICT = {
     [`Browse all posts`]: [`Alle Beiträge durchsuchen`, `Parcourir tous les articles`],
 
     // ---------- Dec 2026 refresh ----------
+    [`Explore in 3D`]: [`In 3D entdecken`, `Explorer en 3D`],
     [`Download CV`]: [`Lebenslauf herunterladen`, `Télécharger le CV`],
     [`Graduating May 2027`]: [`Abschluss im Mai 2027`, `Diplôme prévu en mai 2027`],
     [`MSc Thesis, ETH & WSL-SLF`]: [`Masterarbeit, ETH & WSL-SLF`, `Mémoire de master, ETH et WSL-SLF`],

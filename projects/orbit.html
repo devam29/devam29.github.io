@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ORBIT, a personal assistant | Dev Shree Saini</title>
+    <meta name="description" content="ORBIT is the personal assistant I am building for myself: voice, hand gestures, a hologram table with real terrain, and goals it carries out after asking first.">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text x='0' y='20' font-size='20'>🛰️</text></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../css/project.css?v=20261215c">
+    <style>.orbit-fig{margin:1.6rem 0 2.2rem}.orbit-fig img{width:100%;height:auto;display:block}.orbit-fig figcaption{margin-top:.6rem;font-size:.92rem;opacity:.75}</style>
+</head>
+<body>
+    <nav class="pnav">
+        <div class="pnav-inner">
+            <a href="../index.html#projects" class="pnav-back"><i class="fas fa-arrow-left"></i> Dev Shree Saini</a>
+            <div class="pnav-right">
+                <span class="pnav-anchors">
+                    <a href="#does">What it does</a> &nbsp;&middot;&nbsp;
+                    <a href="#built">How it is built</a> &nbsp;&middot;&nbsp;
+                    <a href="#honest">What does not work yet</a>
+                </span>
+                <button type="button" class="ptheme-btn" id="ptheme-toggle"></button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="pwrap">
+        <header class="phero">
+            <p class="pmeta-top">Personal project &middot; since December 2026</p>
+            <h1>ORBIT, my own assistant</h1>
+            <p class="phero-sub">I wanted an assistant that knows my field. ORBIT listens and talks, sees hand gestures, puts any place on Earth on a hologram table, and works on a goal by itself, but asks before it touches anything important.</p>
+            <div class="plink-bar">
+                <a href="../world/index.html#orbit" class="plink">Its world in 3D</a>
+                <a href="../world/index.html#thesis" class="plink">Try the avalanche</a>
+                <a href="index.html" class="plink">All Projects</a>
+            </div>
+        </header>
+
+        <section class="psec" id="does">
+            <h2>What it does</h2>
+            <h3>The hologram table</h3>
+            <p>Any place on Earth as a block of light with real elevation. It finds slopes where snow could break loose and lets an avalanche run, with 6,000 parcels and Voellmy friction. I can turn it with my hand in front of the camera.</p>
+            <figure class="orbit-fig"><img src="orbit/avalanche.jpg" alt="The Davos valley as a blue hologram with the coloured track of an avalanche" loading="lazy" width="1120" height="640"><figcaption>Davos. The colours show the fastest speed at each spot. A teaching model, not my thesis model.</figcaption></figure>
+            <figure class="orbit-fig"><img src="orbit/sentinel.jpg" alt="Sentinel-2 pulled apart above the hologram table, the camera glows orange" loading="lazy" width="1280" height="730"><figcaption>Objects work too. Here is Sentinel-2, pulled apart to show its camera.</figcaption></figure>
+            <h3>With me while I work</h3>
+            <p>When I am in another program, ORBIT becomes a small Earth in the corner. If I ask where a button is, it takes one picture of the screen and points at it.</p>
+            <figure class="orbit-fig"><img src="orbit/floating.png" alt="Four states of the small Earth: resting, speaking, asking for permission, working" loading="lazy" width="1440" height="240"><figcaption>Resting, speaking, asking, working.</figcaption></figure>
+            <h3>Goals</h3>
+            <p>I give it a goal in one sentence. It makes a plan, reads my files and the web, writes and runs small scripts, and shows each step. Before it changes, sends or opens something, it asks "May I?".</p>
+        </section>
+
+        <section class="psec" id="built">
+            <h2>How it is built</h2>
+            <p>Next.js and TypeScript, three.js for everything in 3D, Electron for the desktop. Gemini Live for the voice, Claude for the goals. It runs on my own laptop.</p>
+            <p>I am not a professional developer. I decide what it should do and how it should feel, and I build it together with Claude Code. About 1,000 automatic tests make sure that a new part does not break an old one.</p>
+            <p class="pipeline-inline">Elevation tiles &rarr; one grid of 641 &times; 641 heights &rarr; slope and shape &rarr; release areas &rarr; avalanche &rarr; light</p>
+        </section>
+
+        <section class="psec" id="honest">
+            <h2>What does not work yet</h2>
+            <ul>
+                <li>The avalanche model is not calibrated. It has no forest and no powder pressure. Nobody should use it in the snow.</li>
+                <li>Objects that a language model describes can have wrong details. ORBIT says so on the screen.</li>
+                <li>It runs only on my laptop. A version for a phone comes later.</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer class="pfooter">
+        Dev Shree Saini &middot; ETH Zurich &middot; <a href="../index.html">Back to Portfolio</a>
+    </footer>
+
+    <script>
+        const btn = document.getElementById('ptheme-toggle');
+        if (localStorage.getItem('theme') !== 'light') document.body.classList.add('dark-theme');
+        const sync = () => {
+            const dark = document.body.classList.contains('dark-theme');
+            btn.innerHTML = dark ? '<i class="fas fa-sun"></i><span>Light</span>' : '<i class="fas fa-moon"></i><span>Dark</span>';
+        };
+        sync();
+        btn.addEventListener('click', () => {
+            document.body.classList.toggle('dark-theme');
+            localStorage.setItem('theme', document.body.classList.contains('dark-theme') ? 'dark' : 'light');
+            sync();
+        });
+    </script>
+</body>
+</html>

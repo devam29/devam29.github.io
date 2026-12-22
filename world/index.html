@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev Shree Saini: my way so far, in 3D</title>
+<meta name="description" content="From orbit down into a mountain world: the work of Dev Shree Saini, Geomatics at ETH Zurich. Let an avalanche go on real Davos terrain, take Sentinel-1 apart, or read the 30-second version.">
+<meta property="og:title" content="Dev Shree Saini: my way so far, in 3D">
+<meta property="og:description" content="From orbit down into a mountain world. Earth observation, geospatial machine learning, natural hazards.">
+<meta property="og:image" content="https://devam29.github.io/world/preview.jpg">
+<meta name="theme-color" content="#03060c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='5' fill='%232f91c8'/><circle cx='13.5' cy='3.5' r='1.6' fill='%23ffa44d'/></svg>">
+<link rel="preload" href="fonts/barlow-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<noscript><style>#start{display:none}</style></noscript>
+</head>
+<body>
+<header>
+  <button type="button" data-open="short">30-second version</button>
+  <button type="button" data-open="ask">Ask</button>
+  <a href="../CV_DevShreeSaini.pdf">CV</a>
+  <a href="../index.html">Classic page</a>
+</header>
+
+<main id="start">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div id="sky-names" aria-hidden="true"></div>
+  <div class="hello">
+    <h1><canvas id="name" aria-hidden="true"></canvas><span class="hidden">Dev Shree Saini</span><span id="cell" aria-hidden="true"></span></h1>
+    <p class="lead">I turn satellite and terrain data into maps of natural hazards. Geomatics, ETH Zurich.</p>
+    <button type="button" id="down" class="go">Fly down</button>
+    <p class="above"><span id="above"></span> <button type="button" id="here">Use my place</button> <span id="above-note"></span></p>
+  </div>
+</main>
+
+<div id="world" hidden>
+  <canvas id="land" aria-hidden="true"></canvas>
+  <div class="shade" aria-hidden="true"></div>
+  <div id="room"></div>
+  <div id="names" aria-hidden="true"></div>
+  <section id="panel" aria-live="polite">
+    <button type="button" id="back" hidden></button>
+    <span id="story-year" hidden></span>
+    <h2 id="title" tabindex="-1"></h2>
+    <p id="when"></p>
+    <div id="text"></div>
+    <div id="more"></div>
+  </section>
+  <nav aria-label="Places">
+    <div id="areas"></div>
+    <div class="ways"><button type="button" id="story">Play my story</button><button type="button" id="fly" aria-pressed="false">Fly</button></div>
+  </nav>
+</div>
+<div id="clouds" aria-live="polite"><p id="clouds-say"></p></div>
+
+<dialog id="short" aria-labelledby="short-h">
+  <button type="button" data-close class="close">Close</button>
+  <div class="who"><img src="../dsaini.jpg" alt="" width="112" height="112"><div><h2 id="short-h">Dev Shree Saini</h2><p>Master's student in Geomatics Engineering at ETH Zurich. Looking for a graduate role or an internship in Switzerland from May 2027.</p></div></div>
+  <dl>
+    <dt>Now</dt><dd>Thesis on avalanche release areas with deep learning, ETH and WSL-SLF Davos. One day a week at the University of Zurich on BioScale, a mission concept of ESA.</dd>
+    <dt>Before</dt><dd>Research assistant at ETH Space Geodesy. Interns at IIRS (ISRO), India, and Concordia University, Montréal. Civil engineering at VIT Vellore, second of about 150.</dd>
+    <dt>Tools</dt><dd>Python, PyTorch, XGBoost, xarray, GeoPandas, Rasterio, QGIS. Sentinel-1 and 2, EnMAP, ERA5, GNSS, terrain models.</dd>
+    <dt>Papers</dt><dd>Four in journals, two as first author. The newest: MapSAM2, IEEE TGRS 2026, as a co-author.</dd>
+    <dt>Languages</dt><dd>English C1, Hindi, German A2.</dd>
+  </dl>
+  <p class="links"><a class="go" href="../CV_DevShreeSaini.pdf">Download CV</a><a href="mailto:devamss29@gmail.com">devamss29@gmail.com</a><a href="https://www.linkedin.com/in/devshreesaini" target="_blank" rel="noopener">LinkedIn</a><a href="../index.html#projects">All projects</a></p>
+</dialog>
+
+<dialog id="ask" aria-labelledby="ask-h">
+  <button type="button" data-close class="close">Close</button>
+  <h2 id="ask-h">Ask me something</h2>
+  <p class="soft">These answers are prepared. There is no AI behind them, and your question stays in your browser.</p>
+  <div id="ask-log" aria-live="polite"></div>
+  <div id="ask-ideas"></div>
+  <form id="ask-form"><input id="ask-text" aria-label="Your question" placeholder="Your question" maxlength="200" autocomplete="off"><button class="go">Ask</button></form>
+</dialog>
+
+<dialog id="play" aria-labelledby="play-title">
+  <canvas id="play-canvas" aria-hidden="true"></canvas>
+  <div id="play-room"></div>
+  <div id="play-names" aria-hidden="true"></div>
+  <div class="side">
+    <button type="button" data-close class="close">Back to the mountains</button>
+    <h2 id="play-title"></h2>
+    <p id="play-say" role="status"></p>
+    <div id="play-snow">
+      <label for="play-cm">New snow <output id="play-cm-out" for="play-cm"></output></label>
+      <input id="play-cm" type="range" min="30" max="150" step="10" value="80">
+      <div role="group" aria-label="Kind of snow"><button type="button" data-snow="dry" aria-pressed="true">Dry powder</button><button type="button" data-snow="wet" aria-pressed="false">Wet snow</button></div>
+    </div>
+    <button type="button" id="play-go" class="go">One moment</button>
+    <p id="play-result"></p>
+    <ul id="play-parts"></ul>
+    <p id="play-note" class="soft"></p>
+  </div>
+</dialog>
+
+<noscript><p style="padding:3rem">This page needs JavaScript. <a href="../index.html">The normal page</a> has everything too.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

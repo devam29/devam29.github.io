@@ -1,0 +1,16 @@
+{
+  "name": "dev-world",
+  "private": true,
+  "description": "The 3D world of devam29.github.io. The site itself needs no build: app.js is committed. Only run this after changing src/.",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --minify --format=esm --splitting --target=es2022 --alias:@=./src --outdir=js --entry-names=[name] --chunk-names=[name]-[hash]",
+    "check": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.25.0",
+    "satellite.js": "^6.0.2",
+    "three": "^0.187.0",
+    "typescript": "^5.9.0"
+  }
+}
