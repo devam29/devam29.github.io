@@ -109,7 +109,7 @@ function film(ground: Ground, x: number, z: number, from: number, far: number, u
 }
 const RAD = Math.PI / 180;
 /** The beginning: he says goodbye to his parents, behind them the lake and the mountains he will climb */
-export const hugFilm = (ground: Ground, x: number, z: number, ratio: number) => film(ground, x, z, 6 * RAD, ratio < 1 ? 5.6 : 4.3, 0.95, (ratio < 1 ? 1 : -4) * RAD, (ratio < 1 ? -31 : -2) * RAD, ratio < 1 ? 56 : 44);
+export const hugFilm = (ground: Ground, x: number, z: number, ratio: number) => film(ground, x, z, 6 * RAD, ratio < 1 ? 5.6 : 4.3, 0.95, (ratio < 1 ? 1 : -4) * RAD, (ratio < 1 ? -5 : -2) * RAD, ratio < 1 ? 56 : 44);
 /** The end: he stands at the foot of the thesis, above him the summit, and behind it the job in the clouds */
 export const thesisFilm = (ground: Ground, x: number, z: number, ratio: number) => film(ground, x, z, -24 * RAD, 5.6, 1.3, (ratio < 1 ? 34 : 41) * RAD, (ratio < 1 ? 1 : 12) * RAD, ratio < 1 ? 92 : 65);
 

@@ -62,6 +62,7 @@ export class World {
     const size = new ResizeObserver(fit);
     size.observe(this.canvas);
     size.observe(this.room);
+    fit(); // the first scene has to know at once whether this is a phone
     this.input();
     this.look(0.001);
     this.start();
