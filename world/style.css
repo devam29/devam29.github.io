@@ -108,6 +108,7 @@ dialog h2{font-size:1.8em}
 #play-snow [role=group]{display:flex;border-bottom:1px solid var(--line)}
 #play-snow [data-snow]{flex:1;min-height:2.6rem;border-bottom:2px solid transparent;margin-bottom:-1px}
 #play-snow [aria-pressed=true]{border-color:var(--blue)}
+#play-say{min-height:4.6em}
 #play-result{white-space:pre-line}
 #play-result:empty{display:none}
 #play-parts{list-style:none}

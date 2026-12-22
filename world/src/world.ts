@@ -1,4 +1,5 @@
 // The mountain world: moving, the names, the story. Drawing: components/mind/world (from ORBIT).
+import { Quality } from "@/lib/quality";
 import * as THREE from "three";
 import { arrange, type Wish } from "@/components/mind/world/labels";
 import { Pilot } from "@/components/mind/world/Pilot";
@@ -69,8 +70,9 @@ export class World {
     const r = this.room.getBoundingClientRect();
     if (w && h) this.scene.resize(w, h, r.left + r.width / 2 - w / 2, (r.top + r.height / 2 - h / 2) * 0.6);
   }
+  private readonly fine = new Quality();
   start() {
-    let [last, slow, seen, turn] = [performance.now(), 0, 0, 0];
+    let [last, turn] = [performance.now(), 0];
     const point = new THREE.Vector3();
     cancelAnimationFrame(this.frame);
     const loop = (t: number) => {
@@ -80,13 +82,9 @@ export class World {
       last = t;
       const s = this.scene;
       const p = this.pilot;
-      if (++seen > 30 && !this.calm) {
-        slow = slow * 0.95 + dt * 0.05;
-        if (slow > 0.034 && s.quality > 0.45 && seen > 70) {
-          s.quality -= 0.2;
-          [seen, slow] = [0, 0];
-          this.fit();
-        }
+      if (!this.calm && this.fine.frame(dt, document.hidden)) {
+        s.quality = this.fine.level;
+        this.fit();
       }
       if (this.walk) {
         const stops = stopsOf(WAY);

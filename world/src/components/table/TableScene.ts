@@ -1,6 +1,7 @@
 // Step 25: draws the hologram table. The rules (where, how fast, how far) are in lib/table.ts; this file only turns them into light.
 import * as THREE from "three";
 import * as G from "@/components/table/glsl";
+import { Quality } from "@/lib/quality";
 import { heightAt, type Land } from "@/components/table/land";
 import { HOVER, ThingView } from "@/components/table/thing3d";
 import { Avalanche, GRID, SIM_CELLS, bestRelease, cell, fallLine, type Release, type Snow } from "@/lib/table";
@@ -17,15 +18,13 @@ const FACES = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 export class TableScene {
   readonly camera = new THREE.PerspectiveCamera(36, 1, 1, 900);
-  quality = 1;
   land: Land | null = null;
   run: Avalanche | null = null;
   /** Dev moved the view himself: then ORBIT does not turn it any more */
   touched = false;
-  /** the page sizes the drawing again after the quality went down */
+  private readonly fine = new Quality();
+  /** the page sizes the drawing again after the quality changed */
   onQuality: () => void = () => {};
-  private slow = 0;
-  private seen = 0;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private u = {
@@ -419,7 +418,7 @@ export class TableScene {
   resize(w: number, h: number, shiftX: number, shiftY: number, wide: number) {
     this.size = { w, h };
     this.wide = wide;
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.6) * this.quality;
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.6) * this.fine.level;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.main?.dispose();
@@ -446,14 +445,7 @@ export class TableScene {
     if (!main || !soft) return false;
     let ended = false;
     // A slow graphics chip gets a coarser picture instead of a jerky one
-    if (++this.seen > 40 && !calm) {
-      this.slow = this.slow * 0.95 + dt * 0.05;
-      if (this.slow > 0.034 && this.quality > 0.5 && this.seen > 80) {
-        this.quality -= 0.2;
-        this.seen = this.slow = 0;
-        this.onQuality();
-      }
-    }
+    if (!calm && this.fine.frame(dt, document.hidden)) this.onQuality();
     const k = 1 - Math.exp(-dt * 3);
     const ease = (from: number, to: number, f = k) => from + (to - from) * (calm ? 1 : f);
     u.time.value = calm ? 3 : time % 1000;
