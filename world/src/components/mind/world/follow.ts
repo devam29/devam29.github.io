@@ -36,12 +36,14 @@ export function planShots(points: [x: number, z: number][], ground: Ground, firs
     const [bx, bz] = points[Math.max(0, i - 1)];
     const ahead = Math.atan2(ax - bx, az - bz);
     const here = new Float64Array(S);
+    const close = wishes.some((w) => Math.abs(w.at - i) < 1.6); // the camera comes nearer there: it must see him from both distances
     for (let k = 0; k < TURNS; k++)
       for (let q = 0; q < TILTS.length; q++) {
         // Best seen from the side or a little from behind, never from straight ahead
         const side = 0.35 * Math.max(0, Math.cos(angle(k) - ahead)) ** 2;
         const wish = wishes.reduce((sum, w) => sum + (1 - Math.cos(angle(k) - w.turn)) * 3 * Math.max(0, 1 - Math.abs(w.at - i) / 2.5), 0);
-        here[k * TILTS.length + q] = wish + covered(ground, x, y, z, angle(k), TILTS[q], FOLLOW_FAR) * 6 + side + q * 0.16;
+        const near = close ? covered(ground, x, y, z, angle(k), TILTS[q], FOLLOW_FAR * 0.55) * 8 : 0;
+        here[k * TILTS.length + q] = wish + near + covered(ground, x, y, z, angle(k), TILTS[q], FOLLOW_FAR) * 6 + side + q * 0.16;
       }
     const next = new Float64Array(S).fill(Infinity);
     const back = new Uint16Array(S);
@@ -110,6 +112,12 @@ function film(ground: Ground, x: number, z: number, from: number, far: number, u
 const RAD = Math.PI / 180;
 /** The beginning: he says goodbye to his parents, behind them the lake and the mountains he will climb */
 export const hugFilm = (ground: Ground, x: number, z: number, ratio: number) => film(ground, x, z, 6 * RAD, ratio < 1 ? 5.6 : 4.3, 0.95, (ratio < 1 ? 1 : -4) * RAD, (ratio < 1 ? -5 : -2) * RAD, ratio < 1 ? 56 : 44);
+/** A look across the valley at the things he builds in his free time */
+export function asideFilm(ground: Ground, ratio: number): Film {
+  const [x, z, turn, far, tilt] = [45, 45, -0.3, ratio < 1 ? 60 : 44, 0.32];
+  const [ex, ez] = [x + Math.sin(turn) * Math.cos(tilt) * far, z + Math.cos(turn) * Math.cos(tilt) * far];
+  return { eye: [ex, Math.max(ground(ex, ez) + 1, 6 + Math.sin(tilt) * far), ez], look: [x, 6, z], fov: 40, mid: [x, 5, z], turn };
+}
 /** The end: he stands at the foot of the thesis, above him the summit, and behind it the job in the clouds */
 export const thesisFilm = (ground: Ground, x: number, z: number, ratio: number) => film(ground, x, z, -24 * RAD, 5.6, 1.3, (ratio < 1 ? 34 : 41) * RAD, (ratio < 1 ? 1 : 12) * RAD, ratio < 1 ? 92 : 65);
 

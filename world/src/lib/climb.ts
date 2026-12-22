@@ -4,7 +4,7 @@ import { SPOTS } from "@/places";
 
 export type Vec = [number, number, number];
 export type AreaId = "bachelor" | "master" | "job" | "builds" | "lake";
-export type Look = "summit" | "wall" | "cabin" | "house" | "person" | "sign" | "hut" | "stage" | "home";
+export type Look = "summit" | "wall" | "cabin" | "house" | "person" | "sign" | "hut" | "stage" | "home" | "party" | "gate" | "lab";
 export type Spot = {
   id: string;
   area: AreaId;
@@ -32,16 +32,18 @@ export type Area = { id: AreaId; name: string; when: string; say: string; at: Ve
 
 export const LEGS = world.legs.map((l) => ({ to: l.to, at: l.at }));
 export const leg = (to: string) => LEGS.findIndex((l) => l.to === to);
-/** Where I gave a talk: a spot of the path, and the direction in which the audience sits */
+/** Special spots of the path: talks, the Bachelor thesis, the gate to the Master, the desk at UZH. face = where the others stand */
 export const STAGES = world.stages.map((q) => ({ id: q.id, s: q.leg + q.f, face: q.face as [number, number] }));
+/** Just before the thesis I look over to the things I build: not a step of the way, so only a look */
+export const ASIDE = { id: "aside", s: LEGS.findIndex((l) => l.to === "eth") + 0.965 };
 /** How far up the thesis I am: the first steps are done */
 export const FIRST_STEPS = 0.04;
 /** Everything reached so far, in the order of the path: summits and talks */
 export const reached = () =>
-  [...LEGS.map((l, i) => ({ id: l.to as string, s: i + 1 })), ...STAGES]
+  [...LEGS.map((l, i) => ({ id: l.to as string, s: i + 1 })), ...STAGES, ASIDE]
     .flatMap((p) => {
-      const f = SPOTS.find((x) => x.id === p.id && x.climbed);
-      return f ? [{ id: p.id, s: p.s, from: f.from }] : [];
+      const from = p.id === ASIDE.id ? 2026.9 : SPOTS.find((x) => x.id === p.id && x.climbed)?.from;
+      return from ? [{ id: p.id, s: p.s, from }] : [];
     })
     .sort((a, b) => a.s - b.s);
 export type Camp = { name: string; date: string; done: boolean; s: number };
@@ -93,7 +95,7 @@ export function stopsOf(way: Way): Stop[] {
   return [...tops, { id: null, d: end }];
 }
 /** hug = how long I stay with my parents before I go; rest = long enough to read one line */
-export const WALK = { speed: 11, soft: 9, rest: 2.6, hug: 5 };
+export const WALK = { speed: 11, soft: 9, rest: 2.6, hug: 5, aside: 7 };
 export type Walk = { d: number; rest: number };
 /** One moment of the story: an even pace, slower just before and after a summit, a short rest on top. */
 export function walkOn(w: Walk, dt: number, stops: Stop[]): Walk {
@@ -103,7 +105,7 @@ export function walkOn(w: Walk, dt: number, stops: Stop[]): Walk {
   const from = stops.filter((s) => s.d <= w.d + 1e-6).at(-1)?.d ?? 0;
   const v = Math.min(WALK.speed, 1.5 + Math.sqrt(2 * WALK.soft * (w.d - from)), 1 + Math.sqrt(2 * WALK.soft * (next.d - w.d)));
   const d = w.d + v * dt;
-  return d >= next.d ? { d: next.d, rest: next.id ? WALK.rest : 0 } : { d, rest: 0 };
+  return d >= next.d ? { d: next.d, rest: next.id === ASIDE.id ? WALK.aside : next.id ? WALK.rest : 0 } : { d, rest: 0 };
 }
 
 export function alongAt(knots: Way["knots"], year: number): number {

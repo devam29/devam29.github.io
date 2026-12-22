@@ -391,6 +391,125 @@ export function stage(material: THREE.Material, ground: Ground, at: [number, num
     },
   };
 }
+/** The Bachelor is done: friends throw their caps */
+export function party(material: THREE.Material, ground: Ground, at: [number, number], face: [number, number]): { group: THREE.Group; tick: (t: number, he: boolean) => void } {
+  const group = new THREE.Group();
+  const NAVY: P3 = [0.03, 0.05, 0.13];
+  const cap = () => new THREE.Mesh(shape([box([-0.07, 0, -0.07], [0.07, 0.05, 0.07], NAVY), box([-0.14, 0.05, -0.14], [0.14, 0.066, 0.14], NAVY), box([0.1, -0.05, 0.1], [0.115, 0.06, 0.115], [0.95, 0.6, 0.08])]), material);
+  const spots = [[0.75, -0.62], [1.05, 0], [0.75, 0.62], [0, 0]] as const;
+  const crew = spots.map(([a, b], i) => {
+    const [x, z] = [at[0] + face[0] * a - face[1] * b, at[1] + face[1] * a + face[0] * b];
+    const p = new Person(material, i === 3 ? [0.85, 0.28, 0.02] : NAVY, [0.05, 0.06, 0.1], i, undefined, i === 1);
+    p.position.set(x, ground(x, z), z);
+    p.scale.setScalar(TALL * (i === 1 ? 0.95 : 1));
+    p.rotation.y = i === 3 ? Math.atan2(face[0], face[1]) : Math.atan2(at[0] - x, at[1] - z);
+    const c = cap();
+    c.scale.setScalar(TALL);
+    group.add(p, c);
+    return { p, c };
+  });
+  return {
+    group,
+    tick: (t, he) => {
+      crew.forEach(({ p, c }, i) => {
+        p.visible = i < 3 || !he;
+        const u = (t * 0.42 + i * 0.06) % 1;
+        const fly = u < 0.62 ? Math.sin((u / 0.62) * Math.PI) : 0;
+        p.reach(0.5 + 1.5 * (u < 0.7 ? 1 : 0.2));
+        p.jump(Math.max(0, Math.sin(u * 5.1)) * 0.07);
+        c.position.set(p.position.x, p.position.y + (1.02 + fly * 1.25) * TALL, p.position.z);
+        c.rotation.set(fly ? t * 7 + i : 0, t * 2 * (fly ? 1 : 0), fly ? t * 4 : 0);
+      });
+    },
+  };
+}
+
+/** The internship at UZH: a desk outside, a colleague, and Sentinel-2 above them */
+export function lab(material: THREE.Material, ground: Ground, at: [number, number], face: [number, number]): { group: THREE.Group; tick: (t: number, he: boolean) => void } {
+  const group = new THREE.Group();
+  const turn = Math.atan2(face[0], face[1]);
+  const put = <T extends THREE.Object3D>(o: T, a: number, b: number, r: number, size = TALL) => {
+    const [x, z] = [at[0] + face[0] * a - face[1] * b, at[1] + face[1] * a + face[0] * b];
+    o.position.set(x, ground(x, z), z);
+    o.rotation.y = r;
+    o.scale.setScalar(size);
+    group.add(o);
+    return o;
+  };
+  const mesh = (parts: Parameters<typeof shape>[0]) => new THREE.Mesh(shape(parts), material);
+  const GREY: P3 = [0.3, 0.33, 0.37];
+  // the same picture twice: a few broad colours on the left screen, many fine ones on the right
+  const bands = (x0: number, n: number) => Array.from({ length: n }, (_, i) => {
+    const u = i / (n - 1);
+    const c: P3 = [Math.max(0.05, 1.1 * Math.max(0, u * 1.6 - 0.6)), 0.75 * Math.max(0.1, 1 - Math.abs(u - 0.5) * 2.2), Math.max(0.05, 1 - u * 2)];
+    return box([x0 + (i * 0.3) / n, 0.66, 0.045], [x0 + ((i + 0.86) * 0.3) / n, 0.66 + 0.2 * (0.55 + 0.45 * Math.sin(u * 5 + 1)), 0.052], c);
+  });
+  put(
+    mesh([
+      box([-0.62, 0.52, -0.2], [0.62, 0.57, 0.24], WOOD), box([-0.58, -0.4, -0.16], [-0.52, 0.52, 0.2], WOOD), box([0.52, -0.4, -0.16], [0.58, 0.52, 0.2], WOOD),
+      box([-0.42, 0.62, 0.0], [-0.04, 0.9, 0.03], GREY), box([0.04, 0.62, 0.0], [0.42, 0.9, 0.03], GREY), box([-0.25, 0.57, 0], [-0.21, 0.63, 0.03], GREY), box([0.21, 0.57, 0], [0.25, 0.63, 0.03], GREY),
+      box([-0.4, 0.64, 0.03], [-0.06, 0.88, 0.04], [0.02, 0.03, 0.05]), box([0.06, 0.64, 0.03], [0.4, 0.88, 0.04], [0.02, 0.03, 0.05]),
+      ...bands(-0.38, 5).map((p) => p), ...bands(0.08, 14),
+    ]),
+    0.62, 0, turn + Math.PI, TALL * 1.15,
+  );
+  const friend = put(new Person(material, [0.4, 0.09, 0.2], [0.07, 0.08, 0.12], 3, undefined, true), 0.1, 0.62, turn);
+  const me = put(new Person(material, [0.85, 0.28, 0.02], [0.05, 0.07, 0.12], 0), 0, 0, turn);
+  const satellite = mesh([box([-0.13, -0.16, -0.13], [0.13, 0.16, 0.13], [0.75, 0.55, 0.16]), box([0.16, -0.12, -0.012], [1.0, 0.12, 0.012], [0.05, 0.12, 0.42]), box([0.13, -0.015, -0.015], [0.16, 0.015, 0.015], GREY), box([-0.06, -0.24, -0.06], [0.06, -0.16, 0.06], GREY)]);
+  group.add(satellite);
+  const y = ground(...at);
+  return {
+    group,
+    tick: (t, he) => {
+      me.visible = !he;
+      me.reach(0.62 + 0.05 * Math.sin(t * 9), 0.62 + 0.05 * Math.sin(t * 9 + 2));
+      friend.reach(0.1, 0.75 + 0.2 * Math.sin(t * 0.9));
+      satellite.position.set(at[0] + face[0] * 0.7 + Math.sin(t * 0.5) * 0.35, y + 2 + 0.06 * Math.sin(t * 1.3), at[1] + face[1] * 0.7 + Math.cos(t * 0.5) * 0.35);
+      satellite.rotation.set(0.12, t * 0.35, 0.1);
+    },
+  };
+}
+
+/** From the Bachelor to the Master: a gate over the path with the flags of India and Switzerland, and a plane on its way */
+export function gate(material: THREE.Material, ground: Ground, at: [number, number], along: [number, number]): { group: THREE.Group; tick: (t: number, he: boolean, eye: THREE.Vector3) => void } {
+  const group = new THREE.Group();
+  const y = ground(...at);
+  const RED: P3 = [0.78, 0.03, 0.03];
+  const WHITE: P3 = [0.88, 0.88, 0.88];
+  const arch = new THREE.Mesh(shape([box([-1.02, -0.8, -0.07], [-0.88, 1.75, 0.07], WOOD), box([0.88, -0.8, -0.07], [1.02, 1.75, 0.07], WOOD), box([-1.2, 1.7, -0.09], [1.2, 1.84, 0.09], WOOD), box([-1.1, 1.42, -0.04], [1.1, 1.5, 0.04], WOOD)]), material);
+  const cloth = (parts: Parameters<typeof shape>[0]) => new THREE.Mesh(shape(parts), material);
+  const pole = () => box([-0.02, 0, -0.02], [0.02, 1.5, 0.02], [0.55, 0.55, 0.55]);
+  // the wheel in the middle of the Indian flag
+  const wheel = (z: number): Parameters<typeof shape>[0][number] => [Array.from({ length: 16 }, (_, i): P3 => [0.38 + 0.062 * Math.cos((i / 16) * 6.2832), 1.18 + 0.062 * Math.sin((i / 16) * 6.2832), z]), Array.from({ length: 14 }, (_, i) => [0, i + 1, i + 2]), [0.03, 0.05, 0.4]];
+  const india = cloth([pole(), box([0.02, 1.26, -0.008], [0.74, 1.42, 0.008], [0.95, 0.36, 0.03]), box([0.02, 1.1, -0.008], [0.74, 1.26, 0.008], WHITE), box([0.02, 0.94, -0.008], [0.74, 1.1, 0.008], [0.03, 0.36, 0.06]), wheel(0.012), wheel(-0.012)]);
+  const swiss = cloth([pole(), box([0.02, 0.92, -0.008], [0.52, 1.42, 0.008], RED), box([0.22, 1.01, -0.012], [0.32, 1.33, 0.012], WHITE), box([0.11, 1.12, -0.012], [0.43, 1.22, 0.012], WHITE)]);
+  const door = new THREE.Group();
+  india.position.set(-1.0, 1.8, 0);
+  swiss.position.set(0.9, 1.8, 0);
+  door.add(arch, india, swiss);
+  door.position.set(at[0], y, at[1]);
+  door.rotation.y = Math.atan2(along[0], along[1]);
+  door.scale.setScalar(0.95);
+  const plane = new THREE.Mesh(
+    shape([box([-0.11, -0.1, -0.9], [0.11, 0.12, 0.8], WHITE, 0.25), box([-0.08, -0.07, 0.8], [0.08, 0.08, 1.05], WHITE, 0.4), box([-1.15, -0.05, -0.2], [1.15, -0.015, 0.2], WHITE), box([-0.42, 0.02, -0.88], [0.42, 0.05, -0.66], WHITE), box([-0.018, 0.08, -0.92], [0.018, 0.45, -0.66], RED), box([-0.5, -0.17, -0.1], [-0.36, -0.05, 0.22], [0.3, 0.32, 0.36]), box([0.36, -0.17, -0.1], [0.5, -0.05, 0.22], [0.3, 0.32, 0.36])]),
+    material,
+  );
+  group.add(door, plane);
+  return {
+    group,
+    tick: (t, _he, eye) => {
+      // Always from India to Switzerland: from behind him, over the gate, and away
+      const u = (t / 11) % 1;
+      const d = -16 + u * 40;
+      plane.position.set(at[0] + along[0] * d - along[1] * 1.6, y + 3.1 + Math.max(0, u - 0.25) * 9, at[1] + along[1] * d + along[0] * 1.6);
+      plane.rotation.set(-0.2, Math.atan2(along[0], along[1]), 0.05 * Math.sin(t));
+      // The flags blow so that they can be read
+      const look = Math.atan2(eye.x - at[0], eye.z - at[1]) - door.rotation.y;
+      india.rotation.y = look + 0.16 * Math.sin(t * 2.1);
+      swiss.rotation.y = look + 0.16 * Math.sin(t * 2.1 + 0.8);
+    },
+  };
+}
 /** Somebody who explains a picture behind him */
 export function talk(p: Person, t: number) {
   p.reach(0.35 + 0.25 * Math.sin(t * 1.7), 0.5 + 0.55 * Math.max(0, Math.sin(t * 0.8)));

@@ -3,11 +3,11 @@
 // One frame: 1. the lake's mirror picture (only near the lake)  2. land, forest, houses, people  3. clouds, at half size  4. put together + film colours
 import * as THREE from "three";
 import * as S from "@/components/mind/world/glsl";
-import { box, cairn, flag, house, shape, sign, tent } from "@/components/mind/world/shapes";
-import { hugFilm, planShots, shotAt, STEP, thesisFilm, type Film, type Shot } from "@/components/mind/world/follow";
-import { Person, TALL, homeLife, lakeLife, stage, talk } from "@/components/mind/world/people";
+import { box, cairn, canada, flag, house, shape, sign, tent } from "@/components/mind/world/shapes";
+import { asideFilm, hugFilm, planShots, shotAt, STEP, thesisFilm, type Film, type Shot } from "@/components/mind/world/follow";
+import { Person, TALL, gate, homeLife, lab, lakeLife, party, stage, talk } from "@/components/mind/world/people";
 import { FH, FW, G, SX, SZ, X0, Z0, clamp, dice, getLand, mix, smooth, type Land } from "@/components/mind/world/prepare";
-import { BALL_SPOT, ETH_VILLAGE, FIRST_STEPS, FIRST_VILLAGE, LEGS, STAGES, alongOf, distanceAt, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
+import { BALL_SPOT, ETH_VILLAGE, FIRST_STEPS, FIRST_VILLAGE, LEGS, STAGES, ASIDE, alongOf, distanceAt, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
 
 const SUN = new THREE.Vector3(-0.66, 0.47, 0.58).normalize(); // must be the same as in scripts/world/gen.c: the shadows were made with it
 const [TX, TZ, TILE] = [14, 10, 120];
@@ -48,8 +48,9 @@ export class WorldScene {
   private life = new THREE.Group(); // rebuilt when what ORBIT knows changes
   private fun: ReturnType<typeof lakeLife> | null = null;
   private home: ReturnType<typeof homeLife> | null = null;
-  private stages: { s: number; face: [number, number]; at: Vec; set: ReturnType<typeof stage> }[] = [];
+  private stages: { id: string; s: number; face: [number, number]; at: Vec; set: { group: THREE.Group; tick: (t: number, he: boolean, eye: THREE.Vector3) => void } }[] = [];
   private shots: Shot[] = [];
+  private canada: THREE.Object3D | null = null;
   private path: { mesh: THREE.Mesh; dots: THREE.InstancedMesh; points: THREE.Vector3[] } | null = null;
   private dev = { person: null as Person | null, halo: null as THREE.Mesh | null, book: null as THREE.Mesh | null, at: 0, walked: 0, last: -9, telling: false, here: 0, turn: 0 };
   private camps: { mesh: THREE.Mesh; done: boolean }[] = [];
@@ -194,7 +195,10 @@ export class WorldScene {
       ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
     const material = this.material(S.TREE_V, S.TREE_F, { TT: { value: tt } }, { side: THREE.DoubleSide });
+    // No tree where people stand: at the special spots of the path, and at home
+    const free = [...STAGES.map((q) => pointAt(q.s)), pointAt(0), pointAt(firstSteps(FIRST_STEPS))];
     for (const t of this.land.trees) {
+      for (let k = 0; k < t.kind.length / 2; k++) if (free.some(([x, z]) => Math.hypot(t.pos[k * 4] - x, t.pos[k * 4 + 2] - z) < 2.3)) t.pos[k * 4 + 3] = 0;
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
       g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2));
@@ -213,7 +217,7 @@ export class WorldScene {
     const lists: Vec[][] = [[], [], []];
     const h = this.land.height;
     // No house where people listen to a talk, or in front of the camera at the end of the story
-    const end = pointAt(LEGS.findIndex((l) => l.to === "thesis") + FIRST_STEPS);
+    const end = pointAt(firstSteps(FIRST_STEPS));
     const free: [number, number, number][] = [...STAGES.map((q): [number, number, number] => [...addTo(pointAt(q.s), q.face, 0.8), 2.6]), [end[0] - 1.6, end[1] + 1.9, 3.2]];
     for (const [[x, z], n, r] of [[FIRST_VILLAGE, 46, 8], [ETH_VILLAGE, 34, 8]] as const)
       for (let k = 0, m = 0; k < 900 && m < n; k++) {
@@ -313,9 +317,11 @@ export class WorldScene {
       this.scene.add(this.home.group);
       this.stages = STAGES.map((q, k) => {
         const [x, z] = pointAt(q.s);
-        const set = stage(this.solid, h, [x, z], q.face, k);
+        const [ax, az] = pointAt(q.s + 0.02);
+        const far = Math.hypot(ax - x, az - z) || 1;
+        const set = q.id === "gate" ? gate(this.solid, h, [x, z], [(ax - x) / far, (az - z) / far]) : (q.id === "bthesis" ? party : q.id === "bioscale" ? lab : stage)(this.solid, h, [x, z], q.face, k);
         this.scene.add(set.group);
-        return { s: q.s, face: q.face, at: [x, h(x, z), z] as Vec, set };
+        return { id: q.id, s: q.s, face: q.face, at: [x, h(x, z), z] as Vec, set };
       });
     }
 
@@ -357,6 +363,11 @@ export class WorldScene {
       if (s.look === "summit") {
         put(s.climbed ? this.shape("flag-blue", () => flag([0.06, 0.4, 0.75])) : this.shape("flag-orange", () => flag([0.9, 0.3, 0.03])), s.id === "job" ? 2.6 : s.big ? 1.2 : 0.9, -0.1); // the goal can be seen from far away
         if (s.climbed) put(this.shape("cairn", cairn), 0.85, 0, 0.6);
+        if (s.id === "mitacs") {
+          (holder.children[0] as THREE.Mesh).geometry = this.shape("flag-canada", canada);
+          holder.children[0].scale.setScalar(1.25);
+          this.canada = holder.children[0];
+        }
       } else if (s.look === "cabin") put(this.shape("cabin", () => house([0.2, 0.105, 0.05], [0.11, 0.085, 0.075], true)), 1.5, 0.2, s.id === "chess" ? 2.6 : 0.25);
       else if (s.look === "house") put(this.shape("house", () => house([0.7, 0.6, 0.42], [0.05, 0.16, 0.3], true)), 0.95, 0.15, 0.4);
       else if (s.look === "hut") put(this.shape("hut", () => house([0.12, 0.2, 0.27], [0.06, 0.07, 0.09], true)), 1, 0.15, -0.4);
@@ -432,12 +443,17 @@ export class WorldScene {
       // A cairn or a flag in front of the camera hides him too
       const poles = this.marks.filter((m) => m.spot.look === "summit").map((m) => m.object.position);
       const ground = (x: number, z: number) => this.land.height(x, z) + (poles.some((p) => Math.hypot(p.x - x, p.z - z) < 0.8) ? 2 : 0);
-      const wishes = STAGES.map((q) => ({ at: distanceAt(q.s) / STEP, turn: Math.atan2(q.face[0], q.face[1]) + 0.55 }));
+      // In front of a screen; at the gate from ahead at an angle, so that he comes through it towards us
+      const wishes = STAGES.map((q) => {
+        const [[x, z], [ax, az]] = [pointAt(q.s), pointAt(q.s + 0.02)];
+        return { at: distanceAt(q.s) / STEP, turn: q.id === "gate" ? Math.atan2(ax - x, az - z) + 0.6 : Math.atan2(q.face[0], q.face[1]) + (q.id === "bioscale" ? 1.9 : 0.55) };
+      });
       this.shots = planShots(points, ground, 0.1, wishes);
     }
     return shotAt(this.shots, d);
   }
-  film(which: "hug" | "thesis"): Film {
+  film(which: "hug" | "aside" | "thesis"): Film {
+    if (which === "aside") return asideFilm(this.land.height, this.camera.aspect);
     const [x, z] = pointAt(which === "hug" ? 0 : this.dev.here);
     return (which === "hug" ? hugFilm : thesisFilm)(this.land.height, x, z, this.camera.aspect);
   }
@@ -457,12 +473,14 @@ export class WorldScene {
     const walking = time - this.dev.last < 0.2;
     const hugging = telling && s < 0.004;
     const at = telling && !walking ? this.stages.find((q) => Math.abs(q.s - s) < 0.003) : undefined;
+    const aside = telling && !walking && Math.abs(s - ASIDE.s) < 0.003;
     const ready = Math.abs(s - here) < 0.003 && !walking;
     const [ax, az] = pointAt(s + 0.012);
     let turn = Math.hypot(ax - x, az - z) > 0.01 ? Math.atan2(ax - x, az - z) : this.dev.turn;
     const up = ready && !calm && (time % 9) > 5.6; // reads, then looks up to the summit
     if (hugging && this.home) turn = Math.atan2(this.home.group.children[0].position.x - x, this.home.group.children[0].position.z - z); // to his mother
-    else if (at) turn = Math.atan2(at.face[0], at.face[1]);
+    else if (at && at.id !== "gate") turn = Math.atan2(at.face[0], at.face[1]);
+    else if (aside) turn = Math.atan2(47 - x, 44 - z);
     else if (ready && s < LEGS.length - 3.5) {
       // Half turned to the camera while he reads; then up to the summit he wants to climb
       const [tx, tz] = pointAt(Math.floor(s) + 1);
@@ -479,7 +497,12 @@ export class WorldScene {
     } else {
       person.walk(0, 0);
       if (hugging) person.hug(1);
+      else if (at?.id === "bthesis" || at?.id === "gate") {
+        person.reach(1.75 + 0.15 * Math.sin(time * 6));
+        person.jump(Math.max(0, Math.sin(time * 6)) * 0.08);
+      } else if (at?.id === "bioscale") person.reach(0.62 + 0.05 * Math.sin(time * 9), 0.62 + 0.05 * Math.sin(time * 9 + 2));
       else if (at) talk(person, time);
+      else if (aside) person.reach(0.1, 1.05);
       else if (up) {
         person.reach(0.1, 1.55);
         person.arms[1].rotation.z = -0.25;
@@ -493,9 +516,14 @@ export class WorldScene {
       this.home.tick(calm ? 0.8 : time, hugging ? 1 : telling ? clamp(1 - away * 1.6) : 0, away, telling, person.position);
       this.home.group.visible = this.camera.position.distanceTo(this.home.group.children[0].position) < 110;
     }
+    // The flag of Canada always blows so that its leaf can be seen
+    if (this.canada) {
+      const p = this.canada.getWorldPosition(new THREE.Vector3());
+      this.canada.rotation.y = Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z) + (calm ? 0 : 0.14 * Math.sin(time * 2));
+    }
     for (const q of this.stages) {
       q.set.group.visible = this.camera.position.distanceTo(new THREE.Vector3(...q.at)) < 120;
-      if (q.set.group.visible) q.set.tick(calm ? 0.8 : time, telling && Math.abs(q.s - s) < 0.12);
+      if (q.set.group.visible) q.set.tick(calm ? 0.8 : time, telling && Math.abs(q.s - s) < 0.12, this.camera.position);
     }
     // The light makes him easy to find from far away; close to him it would only hide him
     halo.visible = far > 12;
@@ -645,5 +673,7 @@ export class WorldScene {
   }
 }
 
+/** the first steps of the thesis, as a position on the path */
+const firstSteps = (steps: number) => LEGS.findIndex((l) => l.to === "thesis") + steps;
 const addTo = (p: [number, number], d: [number, number], k: number): [number, number] => [p[0] + d[0] * k, p[1] + d[1] * k];
 const LAKE_BOX = new THREE.Box3(new THREE.Vector3(-34, -0.2, 28), new THREE.Vector3(14, 0.4, 56));

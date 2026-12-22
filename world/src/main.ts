@@ -247,7 +247,8 @@ function show() {
 }
 
 function stopped(id: string | null, end: boolean) {
-  const s = SPOTS.find((q) => q.id === id);
+  const aside = id === "aside";
+  const s = aside ? { name: "Things I build", when: "In my free time", lines: ["OrbitWatch, DeutschReel and ORBIT. A look across the valley, then the thesis."] } : SPOTS.find((q) => q.id === id);
   $("title").textContent = end ? "Now the big one" : (s?.name ?? "");
   $("when").textContent = end ? "My Master's thesis, until May 2027" : (s?.when ?? "");
   $("text").replaceChildren(make("p", end ? "The first steps are done. Behind this summit, above the clouds: a job in Switzerland." : (s?.lines[0] ?? "")));

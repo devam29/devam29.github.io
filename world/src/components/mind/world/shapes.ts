@@ -45,6 +45,19 @@ export const tent = (c: P3) =>
 
 export const flag = (c: P3) => shape([box([-0.025, 0, -0.025], [0.025, 1.5, 0.025], [0.5, 0.5, 0.5]), [[[0.02, 1.5, 0], [0.8, 1.3, 0.08], [0.02, 1.05, 0]], [[0, 1, 2]], c]]);
 
+/** The flag of Canada, for the internship in Montréal */
+export const canada = () => {
+  const [RED, WHITE]: P3[] = [[0.8, 0.02, 0.03], [0.9, 0.9, 0.9]];
+  // half a maple leaf, from the tip to the stem; the other half is the mirror
+  const half: [number, number][] = [[0, 0.2], [0.035, 0.125], [0.075, 0.145], [0.06, 0.05], [0.115, 0.105], [0.13, 0.07], [0.185, 0.08], [0.165, 0.025], [0.2, 0], [0.1, -0.085], [0.11, -0.12], [0.012, -0.105], [0.012, -0.19], [0, -0.19]];
+  const leaf = (z: number): Part[] =>
+    [1, -1].map((s): Part => {
+      const p = [[0, -0.02] as [number, number], ...half].map(([x, y]): P3 => [0.52 + s * x, 1.22 + y, z]);
+      return [p, half.slice(1).map((_, i) => [0, i + 1, i + 2]), RED];
+    });
+  return shape([box([-0.025, 0, -0.025], [0.025, 1.5, 0.025], [0.5, 0.5, 0.5]), box([0.02, 0.97, -0.008], [0.27, 1.47, 0.008], RED), box([0.27, 0.97, -0.008], [0.77, 1.47, 0.008], WHITE), box([0.77, 0.97, -0.008], [1.02, 1.47, 0.008], RED), ...leaf(0.011), ...leaf(-0.011)]);
+};
+
 /** A pile of stones, as hikers build it on a summit they have reached. */
 export const cairn = () => shape([box([-0.24, -0.1, -0.22], [0.24, 0.16, 0.22], [0.24, 0.23, 0.22], 0.15), box([-0.17, 0.16, -0.15], [0.16, 0.34, 0.17], [0.3, 0.28, 0.27], 0.2), box([-0.1, 0.34, -0.09], [0.1, 0.48, 0.08], [0.2, 0.2, 0.2], 0.3)]);
 
