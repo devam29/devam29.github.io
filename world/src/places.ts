@@ -38,6 +38,8 @@ const LIST: Fixed[] = [
   { id: "deutschreel", area: "builds", name: "DeutschReel", look: "summit", from: 2026.85, when: "2026", lines: ["Learning German with short videos."], links: [l("Code", "https://github.com/devam29/deutschreel")], view: 17 },
   { id: "orbit", area: "builds", name: "ORBIT", look: "summit", from: 2026.92, when: "Since December 2026", lines: ["My own assistant. It talks, sees my hands and puts any place on Earth on a hologram table."], links: [l("See ORBIT", "../projects/orbit.html")], view: 19 },
   { id: "poetry", area: "lake", name: "Hindi poetry", look: "cabin", from: 2019, when: "Reading and writing", lines: [], links: [], view: 7.5, focus: [1.2, 1.9] },
+  { id: "cricket", area: "lake", name: "Cricket", look: "field", from: 2019, when: "With friends", lines: [], links: [], view: 11 },
+  { id: "gazing", area: "lake", name: "Satellite gazing", look: "field", from: 2019, when: "Watching satellites pass", lines: [], links: [], view: 7 },
   { id: "chess", area: "lake", name: "Chess", look: "cabin", from: 2019, when: "Playing for many years", lines: [], links: [], view: 6.5, focus: [1.9, 0.5] },
   { id: "cooking", area: "lake", name: "Cooking", look: "cabin", from: 2019, when: "Indian fusion", lines: [], links: [], view: 7, focus: [-0.4, 1.6] },
 ];

@@ -1,4 +1,4 @@
-import type { AreaId } from "@/lib/climb";
+import { lastStop, partStart, snapTo, yearsOf, type AreaId } from "@/lib/climb";
 import { drawName } from "@/name";
 import { AREAS, SPOTS } from "@/places";
 import { Sky, type Pass, type Place } from "@/sky";
@@ -138,9 +138,16 @@ function land(then?: () => void): Promise<void> {
       const w = new World($<HTMLCanvasElement>("land"), $("room"), $("names"), calm);
       w.onPick = pick;
       w.onStop = stopped;
-      w.onYear = (y) => ($("story-year").textContent = `${y}`);
+      w.onYear = (y) => {
+        $("story-year").textContent = `${y}`;
+        for (const b of $("years").children) b.setAttribute("aria-current", String(b.textContent === `${y}`));
+      };
+      w.onWalk = (d) => {
+        if (!w.still) slider.value = `${d}`;
+      };
       await w.load();
       world = w;
+      timeline(w);
       if (DEBUG) Object.assign(window, { w3: w });
       $("start").hidden = true;
       show();
@@ -194,7 +201,8 @@ function show() {
   document.body.classList.toggle("flying", !!world?.flying);
   $("story-year").hidden = !telling;
   for (const [id, b] of areaButtons) b.setAttribute("aria-pressed", String(!telling && !world?.flying && id === (area?.id ?? "")));
-  $("story").textContent = world?.atEnd ? "Play again" : telling ? "Skip" : "Play my journey";
+  $("time").hidden = $("skip").hidden = !telling;
+  $("story").textContent = world?.atEnd ? "Play again" : telling ? (world!.still ? "Go on" : "Pause") : current === "master" ? "Play my Master" : current === "bachelor" ? "Play my Bachelor" : "Play my journey";
   $("fly").setAttribute("aria-pressed", String(!!world?.flying));
   more.replaceChildren();
   text.replaceChildren();
@@ -262,19 +270,56 @@ function stopped(id: string | null, end: boolean) {
   };
   $("more").replaceChildren(button("Open the thesis", () => pick("spot:thesis"), "go"), button("Look around", () => pick("")));
 }
-/** at once = the clouds open right on the hug */
-function tell(atOnce = false) {
+/** at once = the clouds open right on the hug. from = how far along the way it begins. still = he waits there (the hand is on the slider) */
+function tell(atOnce = false, from = 0, still = false) {
   if (!world) return;
+  const w = world;
   current = "";
-  world.story(atOnce);
+  w.still = still;
+  w.story(from, atOnce);
   show();
+  $("more").replaceChildren();
+  const at = lastStop(w.stops(), from);
+  if (at) return stopped(at.id, !at.id);
   const home = SPOTS.find((q) => q.id === "home")!;
   $("title").textContent = home.name;
   $("when").textContent = home.when;
-  $("story-year").textContent = "2019";
   $("text").replaceChildren(make("p", home.lines[0]));
 }
-$("story").onclick = () => (world?.telling && !world.atEnd ? pick("") : tell());
+$("story").onclick = () => {
+  if (!world) return;
+  if (!world.telling || world.atEnd) return tell(false, world.telling ? 0 : partStart(world.way, (current || null) as AreaId | null));
+  world.still = !world.still;
+  $("story").textContent = world.still ? "Go on" : "Pause";
+};
+$("skip").onclick = () => pick("");
+
+/** The bar under the story, like under a video: pull it, or press a year, and the story goes on from there */
+const slider = $<HTMLInputElement>("slider");
+function timeline(w: World) {
+  const whole = w.stops().at(-1)!.d;
+  slider.max = `${whole}`;
+  let free = 0;
+  for (const y of yearsOf(w.way)) {
+    const b = make("button", `${y.year}`);
+    b.type = "button";
+    b.title = `Play from ${y.year}`;
+    const at = (y.d / whole) * 100;
+    b.style.left = `${at}%`;
+    b.style.setProperty("--apart", `${Math.max(at, free)}%`); // on a phone the years need room
+    free = Math.max(at, free) + 11;
+    b.onclick = () => tell(false, y.d);
+    $("years").append(b);
+  }
+  slider.oninput = () => {
+    const d = snapTo(w.stops(), +slider.value);
+    tell(false, d, true);
+  };
+  slider.onchange = () => {
+    w.still = false;
+    if (!w.atEnd) $("story").textContent = "Pause";
+  };
+}
 $("fly").onclick = () => {
   if (!world) return;
   world.fly(!world.flying);

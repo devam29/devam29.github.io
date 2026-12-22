@@ -4,7 +4,7 @@ import { SPOTS } from "@/places";
 
 export type Vec = [number, number, number];
 export type AreaId = "bachelor" | "master" | "job" | "builds" | "lake";
-export type Look = "summit" | "wall" | "cabin" | "house" | "person" | "sign" | "hut" | "stage" | "home" | "party" | "gate" | "lab" | "paper" | "station";
+export type Look = "summit" | "wall" | "cabin" | "house" | "person" | "sign" | "hut" | "stage" | "home" | "party" | "gate" | "lab" | "paper" | "station" | "field";
 export type Spot = {
   id: string;
   area: AreaId;
@@ -114,6 +114,31 @@ export function walkOn(w: Walk, dt: number, stops: Stop[]): Walk {
   return d >= next.d ? { d: next.d, rest: next.id === ASIDE.id ? WALK.aside : next.id ? WALK.rest : 0 } : { d, rest: 0 };
 }
 
+// ---------- jumping in the story, like in a video (step 34) ----------
+
+/** Where each year begins in the story: its first stop. For the marks under the slider. */
+export function yearsOf(way: Way): { year: number; d: number }[] {
+  const out = [{ year: Math.floor(way.knots[0][0]), d: 0 }];
+  for (const s of stopsOf(way)) {
+    const year = Math.floor(yearAt(way.knots, alongOf(s.d)) + 1e-6);
+    if (s.id && s.id !== ASIDE.id && year > out.at(-1)!.year) out.push({ year, d: s.d });
+  }
+  return out;
+}
+/** The stop a hand on the slider means: the nearest one, if it is near. Otherwise just this spot of the way. */
+export function snapTo(stops: Stop[], d: number, within = 9): number {
+  if (d < within / 2) return 0;
+  const near = [...stops].sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0];
+  return near && Math.abs(near.d - d) <= within ? near.d : d;
+}
+/** What the panel says at this spot: the last stop he has reached. null = still at home */
+export const lastStop = (stops: Stop[], d: number): Stop | null => stops.filter((s) => s.d <= d + 0.01).at(-1) ?? null;
+/** Where the story of one part begins */
+export function partStart(way: Way, area: AreaId | null): number {
+  const id = area === "bachelor" ? "village" : area === "master" ? "gate" : null;
+  return id ? (stopsOf(way).find((s) => s.id === id)?.d ?? 0) : 0;
+}
+
 export function alongAt(knots: Way["knots"], year: number): number {
   if (year <= knots[0][0]) return knots[0][1];
   for (let i = 1; i < knots.length; i++) if (year <= knots[i][0]) return knots[i - 1][1] + ((knots[i][1] - knots[i - 1][1]) * (year - knots[i - 1][0])) / (knots[i][0] - knots[i - 1][0]);
@@ -132,6 +157,7 @@ export function pointAt(s: number): [number, number] {
 }
 
 export const BALL_SPOT = world.ball as Vec;
+export const GAZE_SPOT = world.gaze as Vec;
 /** The village where the Bachelor began. */
 export const FIRST_VILLAGE: [number, number] = [-84, 24];
 export const ETH_VILLAGE: [number, number] = [-9, 15];

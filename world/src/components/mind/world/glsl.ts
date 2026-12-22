@@ -77,7 +77,7 @@ export const CLOUD_F = `uniform sampler2D DP;uniform sampler3D NC;uniform mat4 i
 export const FINAL_F = `uniform sampler2D A,C;uniform vec2 px;varying vec2 V;uniform float time;
   vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
   void main(){vec3 c=texture2D(A,V).rgb;vec4 k=vec4(0.);for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)k+=texture2D(C,V+vec2(i,j)*px);k/=9.;c=c*(1.-k.a)+k.rgb;
-   vec3 g=vec3(0.);for(int i=0;i<10;i++){float a=float(i)*2.4,r=sqrt(float(i)+.5)*.011;g+=max(texture2D(A,V+vec2(cos(a),sin(a)*1.6)*r).rgb-1.35,0.);}c+=min(g*.035,vec3(.5));
+   vec3 g=vec3(0.);float turn=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));for(int i=0;i<16;i++){float a=(float(i)+turn)*2.4,r=sqrt(float(i)+turn)*.0087;g+=max(texture2D(A,V+vec2(cos(a),sin(a)*1.6)*r).rgb-1.35,0.);}c+=min(g*.022,vec3(.5));
    c=aces(c*.74);c=pow(c,vec3(1./2.2));float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.10);c=mix(c,c*c*(3.-2.*c),.30);vec2 q=V-.5;c*=1.-dot(q,q)*.42;c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5)-.5)/255.;gl_FragColor=vec4(c,1.);}`;
 /** The path and the dots: glowing, pulled a little towards the eye so the ground does not swallow them. */
 export const GLOW_V = `varying vec3 P;void main(){vec4 w=vec4(position,1.);

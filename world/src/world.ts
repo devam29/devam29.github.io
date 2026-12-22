@@ -30,6 +30,11 @@ export class World {
   flying = false;
   onPick: (id: string) => void = () => {};
   onYear: (year: number) => void = () => {};
+  /** how far he has walked, for the slider */
+  onWalk: (d: number) => void = () => {};
+  /** the hand is on the slider, or Pause */
+  still = false;
+  private cuts = 0;
   onStop: (id: string | null, end: boolean) => void = () => {};
 
   constructor(
@@ -90,12 +95,13 @@ export class World {
       }
       if (this.walk) {
         const stops = this.stops();
-        this.walk = walkOn(this.walk, Math.min(dt, 0.05), stops);
+        if (!this.still) this.walk = walkOn(this.walk, Math.min(dt, 0.05), stops);
         const here = this.walk.d;
         const along = alongOf(here);
         const year = yearAt(WAY.knots, along);
         s.walkTo(along, year, false);
         this.onYear(Math.floor(year));
+        this.onWalk(here);
         const end = here >= stops.at(-1)!.d;
         if (!end) {
           p.follow(s.devAt(), s.shot(here), this.walk.rest > 0 && here > 0 ? nearOf(along) : 1);
@@ -108,6 +114,10 @@ export class World {
           this.arrived = true;
           p.endFollow();
           p.show(s.film("thesis"));
+        }
+        if (this.cuts > 0) {
+          this.cuts--;
+          p.cut();
         }
         const at = stops.find((q) => Math.abs(q.d - here) < 0.01);
         if (at && this.told !== here) {
@@ -138,7 +148,7 @@ export class World {
       const rests = this.walk?.rest ? this.stops().find((q) => Math.abs(q.d - this.walk!.d) < 0.01)?.id : null; // its name already stands in the panel
       for (const q of shown) if (q.id === rests) continue;
       else if (q.id === "job" && this.arrived && story) ask("spot:job", q.at[0], s.over(q.at), q.at[2], 12, 3);
-      else if (q.id === this.goal.spot?.id ? !q.focus : !this.hiddenSpots.get(q.id)) ask(`spot:${q.id}`, q.at[0], q.at[1], q.at[2], story && !this.arrived ? 58 : q.look === "summit" ? 26 : 34, q.id === this.goal.spot?.id ? 3 : q.big ? 1.5 : 1);
+      else if (q.id === this.goal.spot?.id ? !q.focus : !this.hiddenSpots.get(q.id)) ask(`spot:${q.id}`, q.at[0], q.at[1], q.at[2], story && !this.arrived ? 58 : q.look === "summit" ? 26 : q.look === "field" ? (q.id === "gazing" ? -52 : 78) : 34, q.id === this.goal.spot?.id ? 3 : q.big ? 1.5 : 1);
       const r = this.room.getBoundingClientRect();
       const spots = arrange(wishes, { x: r.left, y: r.top, w: r.width, h: r.height }, []);
       for (const [key, b] of this.names) {
@@ -183,16 +193,22 @@ export class World {
     if (spot) v = openView(v, spot.at, this.scene.land.height);
     this.pilot.to(v, wide);
   }
-  /** at once = the clouds open right on the hug */
-  story(atOnce = false) {
+  /** from = the distance where it begins, 0 = home. at once = the clouds open right on the hug */
+  story(from = 0, atOnce = false) {
     this.land();
     this.goal = { area: null, spot: null };
-    this.walk = { d: 0, rest: atOnce ? WALK.hug + 1.5 : WALK.hug };
+    const cut = !!this.walk && Math.abs(this.walk.d - from) > 0.01; // from one place of the story to another
+    this.walk = { d: from, rest: from ? 2.4 : atOnce ? WALK.hug + 1.5 : WALK.hug };
     this.arrived = false;
     this.told = -1;
-    this.pilot.show(this.scene.film("hug"), atOnce);
+    this.pilot.show(from ? null : this.scene.film("hug"), atOnce);
+    if (cut) this.cuts = 3;
+  }
+  get way() {
+    return WAY;
   }
   stopStory() {
+    this.still = false;
     if (!this.walk) return;
     this.walk = null;
     this.pilot.endFollow();

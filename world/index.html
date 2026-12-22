@@ -53,7 +53,8 @@
   </section>
   <nav aria-label="Places">
     <div id="areas"></div>
-    <div class="ways"><button type="button" id="story">Play my story</button><button type="button" id="fly" aria-pressed="false">Fly</button></div>
+    <div id="time" hidden><input type="range" id="slider" min="0" step="0.5" aria-label="Where in the story"><div id="years"></div></div>
+    <div class="ways"><button type="button" id="skip" hidden>Skip</button><button type="button" id="story">Play my story</button><button type="button" id="fly" aria-pressed="false">Fly</button></div>
   </nav>
 </div>
 <div id="clouds" aria-live="polite"><p id="clouds-say"></p></div>

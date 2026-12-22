@@ -7,7 +7,7 @@ import { box, cairn, canada, flag, house, shape, sign, tent } from "@/components
 import { asideFilm, hugFilm, planShots, shotAt, STEP, thesisFilm, type Film, type Shot } from "@/components/mind/world/follow";
 import { Person, TALL, gate, homeLife, lab, lakeLife, medal, paper, party, stage, station, talk } from "@/components/mind/world/people";
 import { FH, FW, G, SX, SZ, X0, Z0, clamp, dice, getLand, mix, smooth, type Land } from "@/components/mind/world/prepare";
-import { BALL_SPOT, ETH_VILLAGE, FIRST_STEPS, FIRST_VILLAGE, LEGS, STAGES, ASIDE, alongOf, distanceAt, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
+import { BALL_SPOT, GAZE_SPOT, ETH_VILLAGE, FIRST_STEPS, FIRST_VILLAGE, LEGS, STAGES, ASIDE, alongOf, distanceAt, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
 
 const SUN = new THREE.Vector3(-0.66, 0.47, 0.58).normalize(); // must be the same as in scripts/world/gen.c: the shadows were made with it
 const [TX, TZ, TILE] = [14, 10, 120];
@@ -392,7 +392,7 @@ export class WorldScene {
     // Friends at the lake: always there. The cabins next to them come and go with what ORBIT knows.
     if (!this.fun) {
       const at = (x: number, z: number): Vec => [x, h(x, z), z];
-      this.fun = lakeLife(this.solid, h, { chess: at(-9.25, 55.75), poetry: at(-31.5, 33), cooking: at(11, 33.5), ball: BALL_SPOT });
+      this.fun = lakeLife(this.solid, h, { chess: at(-9.25, 55.75), poetry: at(-31.5, 33), cooking: at(11, 33.5), ball: BALL_SPOT, gaze: GAZE_SPOT });
       this.scene.add(this.fun.group);
     }
 

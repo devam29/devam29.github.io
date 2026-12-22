@@ -79,6 +79,11 @@ export class Pilot {
     this.filmWanted = false;
     this.free = true;
   }
+  /** A cut, like in a film: be there at once */
+  cut() {
+    this.now = { ...this.goal };
+    this.mix = this.filmWanted ? 1 : 0;
+  }
   endFollow() {
     this.following = false;
   }

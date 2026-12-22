@@ -83,7 +83,7 @@ const ease = (x: number) => x * x * (3 - 2 * x);
 type Ground = (x: number, z: number) => number;
 type Scene = { group: THREE.Group; tick: (t: number) => void };
 
-export function lakeLife(material: THREE.Material, ground: Ground, at: { chess: P3; poetry: P3; cooking: P3; ball: P3 }): Scene {
+export function lakeLife(material: THREE.Material, ground: Ground, at: { chess: P3; poetry: P3; cooking: P3; ball: P3; gaze: P3 }): Scene {
   const group = new THREE.Group();
   const ticks: ((t: number) => void)[] = [];
   const put = <T extends THREE.Object3D>(o: T, x: number, z: number, turn = 0, size = TALL, lift = 0) => {
@@ -155,27 +155,18 @@ export function lakeLife(material: THREE.Material, ground: Ground, at: { chess: 
     });
   }
 
-  // Ball: four friends in a circle
+  // Cricket: bowler, batters, keeper, fielders and an umpire
   {
-    const [x, z] = [at.ball[0], at.ball[2]];
-    const coats: P3[] = [[0.7, 0.3, 0.04], [0.06, 0.32, 0.55], [0.55, 0.06, 0.1], [0.2, 0.42, 0.12]];
-    const spots = coats.map((_, i) => [x + Math.cos(i * 1.57 + 0.5) * 1.7, z + Math.sin(i * 1.57 + 0.5) * 1.5] as const);
-    const crew = coats.map((c, i) => put(new Person(material, c, [0.07, 0.075, 0.1], i), spots[i][0], spots[i][1], facing(spots[i][0], spots[i][1], x, z), TALL * (i % 2 ? 0.85 : 1)));
-    const ball = put(thing([box([-0.09, -0.09, -0.09], [0.09, 0, 0.09], [0.9, 0.88, 0.8], -0.5), box([-0.135, 0, -0.135], [0.135, 0.09, 0.135], [0.85, 0.3, 0.05], 0.5)]), x, z);
-    const order = [0, 2, 1, 3, 0, 1, 2, 3];
-    ticks.push((t) => {
-      const beat = t / 1.35;
-      const u = beat % 1;
-      const [from, to] = [order[Math.floor(beat) % 8], order[(Math.floor(beat) + 1) % 8]];
-      const [a, b] = [spots[from], spots[to]];
-      ball.position.set(a[0] + (b[0] - a[0]) * u, ground(x, z) + 0.75 + Math.sin(u * Math.PI) * 1.25, a[1] + (b[1] - a[1]) * u);
-      ball.rotation.set(t * 4, t * 3, 0);
-      crew.forEach((p, i) => {
-        const hand = i === to ? ease(u) : i === from ? 1 - u : 0;
-        p.reach(0.2 + hand * 1.5);
-        p.jump(hand > 0.7 ? (hand - 0.7) * 0.5 : 0);
-      });
-    });
+    const game = cricket(material, ground, [at.ball[0], at.ball[2]]);
+    group.add(game.group);
+    ticks.push(game.tick);
+  }
+
+  // Satellite gazing: one at the telescope, a friend who points, and the satellite they follow
+  {
+    const scene = gazing(material, ground, [at.gaze[0], at.gaze[2]]);
+    group.add(scene.group);
+    ticks.push(scene.tick);
   }
 
   // A rowing boat on the lake
@@ -235,6 +226,227 @@ export function lakeLife(material: THREE.Material, ground: Ground, at: { chess: 
   }
 
   return { group, tick: (t) => ticks.forEach((f) => f(t)) };
+}
+
+/** A telescope that follows a satellite. The satellite flies a low arc, so that it stays in the picture. */
+function gazing(material: THREE.Material, ground: Ground, [x, z]: [number, number]): Scene {
+  const group = new THREE.Group();
+  const mesh = (parts: Parameters<typeof shape>[0]) => new THREE.Mesh(shape(parts), material);
+  const [TUBE, DARK, GOLD, PANEL]: P3[] = [[0.8, 0.82, 0.84], [0.04, 0.045, 0.055], [0.75, 0.5, 0.12], [0.03, 0.1, 0.34]];
+  const EYE = 1.02; // height of the joint, in person heights
+
+  // Tripod
+  const stand = new THREE.Group();
+  stand.position.set(x, ground(x, z), z);
+  stand.scale.setScalar(TALL);
+  for (let i = 0; i < 3; i++) {
+    const leg = mesh([box([-0.018, -1.06, -0.018], [0.018, 0, 0.018], WOOD)]);
+    leg.position.y = EYE - 0.04;
+    leg.rotation.set(0.3, (i * Math.PI * 2) / 3 + 0.5, 0, "YXZ");
+    stand.add(leg);
+  }
+  stand.add(mesh([box([-0.04, EYE - 0.09, -0.04], [0.04, EYE - 0.02, 0.04], DARK)]));
+
+  // The tube tips up and down inside a group that turns; whoever looks through it walks along
+  const turn = new THREE.Group();
+  const tube = mesh([box([-0.062, -0.062, -0.24], [0.062, 0.062, 0.62], TUBE), box([-0.074, -0.074, 0.56], [0.074, 0.074, 0.72], DARK), box([-0.03, -0.03, -0.38], [0.03, 0.03, -0.24], DARK), box([0.03, 0.062, -0.12], [0.055, 0.1, 0.14], DARK)]);
+  tube.position.y = EYE;
+  const gazer = new Person(material, [0.08, 0.16, 0.34], [0.07, 0.07, 0.09], 0);
+  gazer.position.z = -0.5;
+  turn.add(tube, gazer);
+  stand.add(turn);
+  group.add(stand);
+
+  const friend = new Person(material, [0.72, 0.34, 0.06], [0.09, 0.1, 0.13], 1);
+  const [fx, fz] = [x + 0.95, z + 0.55];
+  friend.position.set(fx, ground(fx, fz), fz);
+  friend.scale.setScalar(TALL);
+  group.add(friend);
+
+  const satellite = mesh([
+    box([-0.1, -0.1, -0.14], [0.1, 0.1, 0.14], GOLD),
+    ...[-1, 1].flatMap((s) => [box([s < 0 ? -0.2 : 0.1, -0.012, -0.012], [s < 0 ? -0.1 : 0.2, 0.012, 0.012], TUBE), box([s < 0 ? -0.68 : 0.2, -0.008, -0.11], [s < 0 ? -0.2 : 0.68, 0.008, 0.11], PANEL)]),
+    box([-0.05, -0.17, -0.05], [0.05, -0.1, 0.05], TUBE, 0.4),
+  ]);
+  group.add(satellite);
+
+  const PASS = 15; // seconds from one horizon to the other
+  const REST = 4; // then the telescope swings back
+  const eye = new THREE.Vector3(x, ground(x, z) + EYE * TALL, z);
+  const to = new THREE.Vector3();
+  const where = (u: number) => to.set((u - 0.5) * 7, 0.55 + Math.sin(u * Math.PI) * 1.15, -2.7);
+  return {
+    group,
+    tick: (time) => {
+      const t = time % (PASS + REST);
+      const seen = t < PASS;
+      const u = seen ? t / PASS : 1 - ease((t - PASS) / REST);
+      where(u);
+      satellite.visible = seen;
+      satellite.position.copy(eye).add(to);
+      satellite.rotation.set(0.5, 1.2, 0.25);
+      satellite.scale.setScalar(0.62 * Math.min(1, t * 1.5, Math.max(0, (PASS - t) * 1.5))); // grows in and fades out at the horizon
+      const flat = Math.hypot(to.x, to.z);
+      turn.rotation.y = Math.atan2(to.x, to.z);
+      const up = Math.atan2(to.y, flat);
+      tube.rotation.x = -up;
+      gazer.rotation.x = 0.16;
+      gazer.reach(0.62 + 0.03 * Math.sin(time * 2), 0.5);
+      friend.rotation.y = Math.atan2(x + to.x - fx, z + to.z - fz);
+      friend.reach(0.1, seen ? 1 + up * 0.62 : 0.1 + 0.9 * Math.max(0, 1 - (t - PASS) * 2));
+    },
+  };
+}
+
+/** A game of cricket in the meadow. One over goes on for ever: run-up, one bounce, the shot, the throw back to the keeper. */
+function cricket(material: THREE.Material, ground: Ground, at: [number, number]): Scene {
+  const group = new THREE.Group();
+  const A = (165 * Math.PI) / 180; // along the flattest line of the meadow
+  const [ux, uz] = [Math.cos(A), Math.sin(A)];
+  /** a = along the pitch (the batter stands at +2.4), b = to the side */
+  const spot = (a: number, b: number): [number, number] => [at[0] + ux * a - uz * b, at[1] + uz * a + ux * b];
+  const stand = (o: THREE.Object3D, a: number, b: number, lift = 0) => {
+    const [x, z] = spot(a, b);
+    o.position.set(x, (Math.abs(a) < 3 && Math.abs(b) < 0.45 ? Math.max(level(a), ground(x, z)) : ground(x, z)) + lift, z);
+  };
+  /** turns o so that it looks at this spot */
+  const look = (o: THREE.Object3D, a: number, b: number) => {
+    const [x, z] = spot(a, b);
+    o.rotation.y = Math.atan2(x - o.position.x, z - o.position.z);
+  };
+  const add = <T extends THREE.Object3D>(o: T, a: number, b: number, size = TALL) => {
+    stand(o, a, b);
+    o.scale.setScalar(size);
+    group.add(o);
+    return o;
+  };
+  const mesh = (parts: Parameters<typeof shape>[0]) => new THREE.Mesh(shape(parts), material);
+  const [WHITE, BLUE, PAD, WILLOW]: P3[] = [[0.6, 0.6, 0.57], [0.05, 0.22, 0.62], [0.88, 0.88, 0.84], [0.62, 0.42, 0.2]];
+
+  // The pitch: one smooth strip a hand above the bumpy meadow, with a white line at each end
+  const level = (a: number) => {
+    let sum = 0;
+    for (let i = -4; i <= 4; i++) for (const b of [-0.4, 0, 0.4]) sum += ground(...spot(Math.max(-3, Math.min(3, a)) + i * 0.3, b));
+    return sum / 27 + 0.075;
+  };
+  const strip: Parameters<typeof shape>[0] = [];
+  const plate = (from: number, to: number, side: number, lift: number, colour: P3) => {
+    const p = ([a, b, y]: number[]): P3 => [spot(a, b)[0], y, spot(a, b)[1]];
+    const [y, Y] = [level(from) + lift, level(to) + lift];
+    strip.push([[p([from, -side, y]), p([from, side, y]), p([to, side, Y]), p([to, -side, Y]), p([from, -side - 0.12, y - 0.3]), p([from, side + 0.12, y - 0.3]), p([to, side + 0.12, Y - 0.3]), p([to, -side - 0.12, Y - 0.3])], [[0, 2, 1], [0, 3, 2], [1, 6, 5], [1, 2, 6], [3, 4, 7], [3, 0, 4], [0, 5, 4], [0, 1, 5], [2, 7, 6], [2, 3, 7]], colour]);
+  };
+  for (let k = 0; k < 12; k++) plate(-3 + k * 0.5, -2.5 + k * 0.5, 0.42, 0, [0.4, 0.32, 0.18]);
+  for (const a of [-2.35, 2.35]) plate(a - 0.02, a + 0.02, 0.4, 0.008, WHITE);
+  group.add(mesh(strip));
+  const wicket = () => mesh([...[-0.09, 0, 0.09].map((z) => box([-0.018, 0, z - 0.018], [0.018, 0.5, z + 0.018], WILLOW)), box([-0.02, 0.5, -0.11], [0.02, 0.525, 0.11], WHITE)]);
+  for (const a of [-2.75, 2.75]) add(wicket(), a, 0).rotation.y = -A;
+
+  const pads = () => [-0.062, 0.062].map((x) => box([x - 0.055, 0.03, 0.045], [x + 0.055, 0.42, 0.085], PAD));
+  const helmet = box([-0.092, 0.92, -0.098], [0.092, 1.03, 0.1], [0.03, 0.1, 0.35], 0.3);
+  const bat = () => mesh([box([-0.014, -0.42, -0.014], [0.014, -0.26, 0.014], [0.08, 0.08, 0.08]), box([-0.045, -0.92, -0.016], [0.045, -0.42, 0.018], WILLOW)]);
+  const batter = (skin: number) => {
+    const p = new Person(material, BLUE, BLUE, skin);
+    p.children[0].add(mesh([...pads(), helmet]));
+    const b = bat();
+    p.arms[1].add(b);
+    return p;
+  };
+  const striker = add(batter(0), 2.35, 0.24);
+  const partner = add(batter(1), -2.35, 0.55);
+  const bowler = add(new Person(material, WHITE, WHITE, 2), -5, -0.3);
+  const keeper = add(new Person(material, WHITE, WHITE, 3), 3.9, 0.05);
+  keeper.arms.forEach((a) => a.add(mesh([box([-0.06, -0.42, -0.05], [0.06, -0.28, 0.06], [0.7, 0.2, 0.05])])));
+  const umpire = add(new Person(material, [0.75, 0.75, 0.72], [0.03, 0.03, 0.04], 1), -3.5, 0.95);
+  umpire.children[0].add(mesh([box([-0.15, 1.0, -0.15], [0.15, 1.02, 0.15], WHITE), box([-0.085, 1.01, -0.085], [0.085, 1.09, 0.085], WHITE, 0.2)]));
+  // Where the ball goes, one after the other: along the ground, in the air to a catch, far over the rope
+  const FIELD: [number, number][] = [[-0.6, 3.1], [0.9, -3.2], [-3.6, 3.0], [-4.4, -2.7]];
+  const field = FIELD.map(([a, b], i) => add(new Person(material, WHITE, WHITE, i), a, b));
+  const ball = add(mesh([box([-0.075, -0.075, -0.075], [0.075, 0, 0.075], [0.75, 0.04, 0.03], -0.5), box([-0.112, 0, -0.112], [0.112, 0.075, 0.112], [0.8, 0.05, 0.03], 0.5)]), 0, 0, 0.72);
+  const SHOTS: { to: number; high: number }[] = [{ to: 0, high: 0.25 }, { to: 2, high: 1.5 }, { to: 1, high: 0.2 }, { to: -1, high: 3.4 }, { to: 3, high: 0.9 }];
+  const OVER: [number, number] = [-3.5, 6.4]; // a six
+  const LONG = 8.4;
+  const part = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  for (const p of [striker, keeper, ...field, umpire]) look(p, 0, 0);
+
+  return {
+    group,
+    tick: (time) => {
+      const n = Math.floor(time / LONG);
+      const t = time - n * LONG;
+      const shot = SHOTS[n % SHOTS.length];
+      const target = shot.to < 0 ? OVER : FIELD[shot.to];
+      // Run-up, the arm goes round once, and back to his mark while the ball comes home
+      const run = part(t, 0.7, 2.2);
+      const back = part(t, 5.4, 8.1);
+      const from = -5.6 + 2.95 * run * run * (3 - 2 * run);
+      const a = back > 0 ? -2.65 - 2.95 * back : from;
+      stand(bowler, a, -0.32);
+      look(bowler, back > 0 && back < 1 ? -9 : 3, -0.32);
+      const running = (run > 0 && run < 1) || (back > 0 && back < 1);
+      bowler.walk(running ? t * (back > 0 ? 1.1 : 2.3) : 0, running ? (back > 0 ? 0.5 : 0.95) : 0);
+      const arm = part(t, 1.85, 2.45);
+      if (arm > 0 && arm < 1) bowler.arms[1].rotation.x = 2.2 - arm * Math.PI * 2;
+
+      // The ball
+      const [HAND, HIT, DOWN] = [2.2, 3.0, 4.15];
+      let p: [number, number, number];
+      if (t < HAND) p = [a + 0.1, -0.42, 0.5];
+      else if (t < HIT) {
+        const u = part(t, HAND, HIT);
+        const drop = 0.72; // the bounce, three quarters of the way
+        p = [-2.55 + 4.75 * u, -0.42 + 0.46 * u, u < drop ? 0.85 * (1 - (u / drop) ** 2) + 0.03 : 0.03 + 0.4 * Math.sin(((u - drop) / (1 - drop)) * 1.3)];
+      } else if (t < DOWN) {
+        const u = part(t, HIT, DOWN);
+        p = [2.2 + (target[0] - 2.2) * u, 0.04 + (target[1] - 0.04) * u, 0.38 * (1 - u) + 0.04 + Math.sin(u * Math.PI) * shot.high + (shot.high > 1 && shot.to >= 0 ? u * 0.55 : 0)];
+      } else {
+        const u = part(t, 4.9, 5.7);
+        const start: [number, number] = shot.to < 0 ? [2.2, 0.04] : target;
+        p = [start[0] + (3.7 - start[0]) * u, start[1] + (0.05 - start[1]) * u, 0.5 + Math.sin(u * Math.PI) * 0.9];
+      }
+      const [bx, bz] = spot(p[0], p[1]);
+      ball.position.set(bx, Math.max(ground(bx, bz), Math.abs(p[1]) < 0.45 ? level(p[0]) : 0) + p[2], bz);
+      ball.rotation.set(t * 9, t * 5, 0);
+      ball.visible = !(shot.to < 0 && t >= DOWN && t < 4.9); // gone, somebody brings a new one
+
+      // The shot
+      const swing = part(t, 2.78, 3.12);
+      const down = part(t, 3.5, 4.2);
+      const s = Math.sin(swing * Math.PI * 0.5) * (1 - down);
+      const tap = t < 2.2 ? 0.06 * Math.abs(Math.sin(t * 5)) : 0;
+      const lift = part(t, 2.2, 2.7) * (1 - part(t, 2.78, 2.95));
+      // Out and back: two runs for a ball along the ground
+      const runs = shot.to >= 0 && shot.high < 1;
+      const go = runs ? part(t, 3.3, 5.6) : 0;
+      const way = go < 0.5 ? go * 2 : 2 - go * 2;
+      const moving = go > 0 && go < 1;
+      stand(striker, 2.35 - 4.5 * way, 0.24 + 0.4 * Math.sin(way * Math.PI));
+      stand(partner, -2.35 + 4.5 * way, 0.55 + 0.35 * Math.sin(way * Math.PI));
+      for (const [q, one] of [[striker, 1], [partner, -1]] as const) {
+        look(q, moving ? (go < 0.5 ? -9 : 9) * one : one > 0 ? 0 : 3, moving ? 0.4 : one > 0 ? -1.6 : 0.4);
+        q.walk(moving ? t * 2.2 : 0, moving ? 0.9 : 0);
+      }
+      if (!moving) {
+        striker.arms[1].rotation.x = 0.2 + tap + lift * 1.1 - s * 2.1;
+        striker.arms[0].rotation.x = 0.1 + lift * 0.7 - s * 1.8;
+        striker.arms[1].rotation.z = 0.12 - s * 0.7;
+        if (shot.to < 0 && t > DOWN && t < 6.5) striker.wave(t * 0.5, 1); // a six: bat up
+      }
+      partner.jump(shot.to < 0 && t > DOWN && t < 6.5 ? Math.max(0, Math.sin(t * 8)) * 0.1 : 0);
+      keeper.reach(0.55 + 0.4 * part(t, 5.2, 5.7) * (1 - part(t, 6.4, 7)));
+      umpire.reach(shot.to < 0 && t > DOWN && t < 6.8 ? 2 : 0.05); // both arms up: six
+      field.forEach((f, i) => {
+        const mine = i === shot.to;
+        const ready = mine ? part(t, 3.2, 4.1) : 0;
+        const [fa, fb] = FIELD[i];
+        look(f, p[0], p[1]);
+        const thrown = mine ? part(t, 4.6, 5.0) * (1 - part(t, 5.3, 6)) : 0;
+        f.reach(0.15 + ready * (1 - thrown) * (shot.high > 1 ? 1.35 : 0.5), 0.15 + ready * (shot.high > 1 ? 1.35 : 0.5) + thrown);
+        f.jump(mine && shot.high > 1 && t > 4 && t < 4.4 ? 0.12 : 0);
+        if (mine && shot.high > 1 && t > 5.6 && t < 7.4) f.jump(Math.max(0, Math.sin(t * 8)) * 0.12);
+        stand(f, fa, fb);
+      });
+    },
+  };
 }
 
 /** A pug: fawn, black mask, curled tail, legs that are a bit too short */
