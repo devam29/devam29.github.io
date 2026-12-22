@@ -118,8 +118,33 @@ export function asideFilm(ground: Ground, ratio: number): Film {
   const [ex, ez] = [x + Math.sin(turn) * Math.cos(tilt) * far, z + Math.cos(turn) * Math.cos(tilt) * far];
   return { eye: [ex, Math.max(ground(ex, ez) + 1, 6 + Math.sin(tilt) * far), ez], look: [x, 6, z], fov: 40, mid: [x, 5, z], turn };
 }
-/** The end: he stands at the foot of the thesis, above him the summit, and behind it the job in the clouds */
-export const thesisFilm = (ground: Ground, x: number, z: number, ratio: number) => film(ground, x, z, -24 * RAD, 5.6, 1.3, (ratio < 1 ? 34 : 41) * RAD, (ratio < 1 ? 1 : 12) * RAD, ratio < 1 ? 92 : 65);
+/** The end: he has climbed the first part of the thesis, above him the summit, and behind it the job in the clouds */
+export function thesisFilm(ground: Ground, x: number, z: number, ratio: number, summit: [number, number]): Film {
+  const y = ground(x, z);
+  const top = ground(...summit) + 1;
+  const straight = Math.atan2(summit[0] - x, z - summit[1]);
+  /** How deep the straight line from the eye to a point runs through the land */
+  const blocked = (e: [number, number, number], X: number, Y: number, Z: number) => {
+    let bad = 0;
+    for (let i = 1; i < 30; i++) bad += Math.max(0, ground(e[0] + ((X - e[0]) * i) / 30, e[2] + ((Z - e[2]) * i) / 30) + 0.12 - (e[1] + ((Y - e[1]) * i) / 30));
+    return bad;
+  };
+  // From behind him, a little to the side, so that he does not stand in front of the summit he looks at. A ridge in between? Then from another side.
+  let best = { cost: Infinity, from: 0, far: 6, up: 1.2 };
+  for (let off = -55; off <= 55; off += 5)
+    for (const far of [5.4, 6.6, 8])
+      for (const up of [1.2, 1.9, 2.8]) {
+        if (Math.abs(off) < 12) continue;
+        const from = off * RAD - straight;
+        const [ex, ez] = [x + Math.sin(from) * far, z + Math.cos(from) * far];
+        const e: [number, number, number] = [ex, Math.max(y + up, ground(ex, ez) + 0.6), ez];
+        const cost = blocked(e, x, y + 0.4, z) * 9 + blocked(e, summit[0], top, summit[1]) * 3 + Math.abs(off - 18) / 40 + Math.max(0, e[1] - y - 1.2) * 0.35 + Math.abs(far - 6.6) * 0.1;
+        if (cost < best.cost) best = { cost, from, far, up };
+      }
+  const [ex, ez] = [x + Math.sin(best.from) * best.far, z + Math.cos(best.from) * best.far];
+  const dir = Math.atan2(summit[0] - ex, ez - summit[1]) + (ratio < 1 ? 2 : 9) * RAD;
+  return film(ground, x, z, best.from, best.far, best.up, dir, (ratio < 1 ? 8 : 14) * RAD, ratio < 1 ? 98 : 76);
+}
 
 /** A view of one place: if a mountain stands in front of it, turn as little as possible until it can be seen */
 export function openView<V extends { at: [number, number, number]; far: number; turn: number; tilt: number }>(v: V, place: [number, number, number], ground: Ground): V {

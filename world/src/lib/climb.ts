@@ -4,7 +4,7 @@ import { SPOTS } from "@/places";
 
 export type Vec = [number, number, number];
 export type AreaId = "bachelor" | "master" | "job" | "builds" | "lake";
-export type Look = "summit" | "wall" | "cabin" | "house" | "person" | "sign" | "hut" | "stage" | "home" | "party" | "gate" | "lab";
+export type Look = "summit" | "wall" | "cabin" | "house" | "person" | "sign" | "hut" | "stage" | "home" | "party" | "gate" | "lab" | "paper" | "station";
 export type Spot = {
   id: string;
   area: AreaId;
@@ -36,8 +36,13 @@ export const leg = (to: string) => LEGS.findIndex((l) => l.to === to);
 export const STAGES = world.stages.map((q) => ({ id: q.id, s: q.leg + q.f, face: q.face as [number, number] }));
 /** Just before the thesis I look over to the things I build: not a step of the way, so only a look */
 export const ASIDE = { id: "aside", s: LEGS.findIndex((l) => l.to === "eth") + 0.965 };
+/** How near the camera comes at a stop: near where people are, nearest to the medal */
+export function nearOf(s: number) {
+  const q = STAGES.find((x) => Math.abs(x.s - s) < 0.003);
+  return !q ? 0.68 : q.id === "bthesis" ? 0.4 : 0.55;
+}
 /** How far up the thesis I am: the first steps are done */
-export const FIRST_STEPS = 0.04;
+export const FIRST_STEPS = 0.15;
 /** Everything reached so far, in the order of the path: summits and talks */
 export const reached = () =>
   [...LEGS.map((l, i) => ({ id: l.to as string, s: i + 1 })), ...STAGES, ASIDE]
@@ -95,7 +100,7 @@ export function stopsOf(way: Way): Stop[] {
   return [...tops, { id: null, d: end }];
 }
 /** hug = how long I stay with my parents before I go; rest = long enough to read one line */
-export const WALK = { speed: 11, soft: 9, rest: 2.6, hug: 5, aside: 7 };
+export const WALK = { speed: 9.5, soft: 8, rest: 3, hug: 6.5, aside: 7 };
 export type Walk = { d: number; rest: number };
 /** One moment of the story: an even pace, slower just before and after a summit, a short rest on top. */
 export function walkOn(w: Walk, dt: number, stops: Stop[]): Walk {
@@ -103,7 +108,8 @@ export function walkOn(w: Walk, dt: number, stops: Stop[]): Walk {
   const next = stops.find((s) => s.d > w.d + 1e-6);
   if (!next) return { d: stops.at(-1)!.d, rest: 0 };
   const from = stops.filter((s) => s.d <= w.d + 1e-6).at(-1)?.d ?? 0;
-  const v = Math.min(WALK.speed, 1.5 + Math.sqrt(2 * WALK.soft * (w.d - from)), 1 + Math.sqrt(2 * WALK.soft * (next.d - w.d)));
+  // From home he sets off slowly and only finds his pace along the lake (step 33)
+  const v = Math.min(WALK.speed, 1.6 + w.d * 0.12, 1.5 + Math.sqrt(2 * WALK.soft * (w.d - from)), 1 + Math.sqrt(2 * WALK.soft * (next.d - w.d)));
   const d = w.d + v * dt;
   return d >= next.d ? { d: next.d, rest: next.id === ASIDE.id ? WALK.aside : next.id ? WALK.rest : 0 } : { d, rest: 0 };
 }

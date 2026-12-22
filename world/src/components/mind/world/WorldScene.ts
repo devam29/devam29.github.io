@@ -5,7 +5,7 @@ import * as THREE from "three";
 import * as S from "@/components/mind/world/glsl";
 import { box, cairn, canada, flag, house, shape, sign, tent } from "@/components/mind/world/shapes";
 import { asideFilm, hugFilm, planShots, shotAt, STEP, thesisFilm, type Film, type Shot } from "@/components/mind/world/follow";
-import { Person, TALL, gate, homeLife, lab, lakeLife, party, stage, talk } from "@/components/mind/world/people";
+import { Person, TALL, gate, homeLife, lab, lakeLife, medal, paper, party, stage, station, talk } from "@/components/mind/world/people";
 import { FH, FW, G, SX, SZ, X0, Z0, clamp, dice, getLand, mix, smooth, type Land } from "@/components/mind/world/prepare";
 import { BALL_SPOT, ETH_VILLAGE, FIRST_STEPS, FIRST_VILLAGE, LEGS, STAGES, ASIDE, alongOf, distanceAt, pointAt, type Spot, type Vec, type Way } from "@/lib/climb";
 
@@ -52,7 +52,7 @@ export class WorldScene {
   private shots: Shot[] = [];
   private canada: THREE.Object3D | null = null;
   private path: { mesh: THREE.Mesh; dots: THREE.InstancedMesh; points: THREE.Vector3[] } | null = null;
-  private dev = { person: null as Person | null, halo: null as THREE.Mesh | null, book: null as THREE.Mesh | null, at: 0, walked: 0, last: -9, telling: false, here: 0, turn: 0 };
+  private dev = { person: null as Person | null, halo: null as THREE.Mesh | null, book: null as THREE.Mesh | null, silver: null as THREE.Mesh | null, at: 0, walked: 0, last: -9, telling: false, here: 0, turn: 0 };
   private camps: { mesh: THREE.Mesh; done: boolean }[] = [];
   private walkedTo = "";
   private marks: { object: THREE.Object3D; spot: Spot }[] = [];
@@ -309,7 +309,10 @@ export class WorldScene {
       this.path = { mesh, dots, points };
       const book = new THREE.Mesh(shape([box([-0.13, 0.6, 0.2], [0, 0.615, 0.4], [0.85, 0.83, 0.76]), box([0, 0.6, 0.2], [0.13, 0.615, 0.4], [0.78, 0.75, 0.68]), box([-0.1, 0.615, 0.24], [-0.03, 0.618, 0.36], [0.1, 0.4, 0.7]), box([0.03, 0.615, 0.24], [0.1, 0.618, 0.3], [0.85, 0.3, 0.03])]), this.solid);
       person.add(book);
-      this.dev = { ...this.dev, person, halo, book };
+      const silver = medal(this.solid);
+      silver.visible = false;
+      person.children[0].add(silver);
+      this.dev = { ...this.dev, person, halo, book, silver };
       // His parents, and the places where he gave a talk
       const start = pointAt(0);
       const spot = spots.find((q) => q.look === "home")?.at ?? [start[0] - 1, 0, start[1] - 1.5];
@@ -319,7 +322,7 @@ export class WorldScene {
         const [x, z] = pointAt(q.s);
         const [ax, az] = pointAt(q.s + 0.02);
         const far = Math.hypot(ax - x, az - z) || 1;
-        const set = q.id === "gate" ? gate(this.solid, h, [x, z], [(ax - x) / far, (az - z) / far]) : (q.id === "bthesis" ? party : q.id === "bioscale" ? lab : stage)(this.solid, h, [x, z], q.face, k);
+        const set = q.id === "gate" ? gate(this.solid, h, [x, z], [(ax - x) / far, (az - z) / far]) : (q.id === "bthesis" ? party : q.id === "bioscale" ? lab : q.id === "csce" ? paper : q.id === "ra" ? station : stage)(this.solid, h, [x, z], q.face, k);
         this.scene.add(set.group);
         return { id: q.id, s: q.s, face: q.face, at: [x, h(x, z), z] as Vec, set };
       });
@@ -446,7 +449,7 @@ export class WorldScene {
       // In front of a screen; at the gate from ahead at an angle, so that he comes through it towards us
       const wishes = STAGES.map((q) => {
         const [[x, z], [ax, az]] = [pointAt(q.s), pointAt(q.s + 0.02)];
-        return { at: distanceAt(q.s) / STEP, turn: q.id === "gate" ? Math.atan2(ax - x, az - z) + 0.6 : Math.atan2(q.face[0], q.face[1]) + (q.id === "bioscale" ? 1.9 : 0.55) };
+        return { at: distanceAt(q.s) / STEP, turn: q.id === "gate" ? Math.atan2(ax - x, az - z) + 0.6 : Math.atan2(q.face[0], q.face[1]) + (q.id === "bioscale" ? 1.9 : q.id === "ra" ? 1.35 : 0.55) };
       });
       this.shots = planShots(points, ground, 0.1, wishes);
     }
@@ -455,7 +458,7 @@ export class WorldScene {
   film(which: "hug" | "aside" | "thesis"): Film {
     if (which === "aside") return asideFilm(this.land.height, this.camera.aspect);
     const [x, z] = pointAt(which === "hug" ? 0 : this.dev.here);
-    return (which === "hug" ? hugFilm : thesisFilm)(this.land.height, x, z, this.camera.aspect);
+    return which === "hug" ? hugFilm(this.land.height, x, z, this.camera.aspect) : thesisFilm(this.land.height, x, z, this.camera.aspect, pointAt(Math.floor(this.dev.here) + 1));
   }
 
   private moveDev(time: number, calm: boolean) {
@@ -479,6 +482,7 @@ export class WorldScene {
     let turn = Math.hypot(ax - x, az - z) > 0.01 ? Math.atan2(ax - x, az - z) : this.dev.turn;
     const up = ready && !calm && (time % 9) > 5.6; // reads, then looks up to the summit
     if (hugging && this.home) turn = Math.atan2(this.home.group.children[0].position.x - x, this.home.group.children[0].position.z - z); // to his mother
+    else if (at?.id === "bthesis") turn = Math.atan2(this.camera.position.x - x, this.camera.position.z - z); // shows us his medal
     else if (at && at.id !== "gate") turn = Math.atan2(at.face[0], at.face[1]);
     else if (aside) turn = Math.atan2(47 - x, 44 - z);
     else if (ready && s < LEGS.length - 3.5) {
@@ -490,6 +494,8 @@ export class WorldScene {
     this.dev.turn += calm || moved >= 5 ? d : d * 0.09;
     person.rotation.y = this.dev.turn;
     person.hug(0);
+    // The medal stays on until he leaves for Switzerland
+    if (this.dev.silver) this.dev.silver.visible = telling && s >= BACHELOR_DONE - 0.003 && s < MASTER_STARTS;
     book.visible = ready && !up;
     if (walking) {
       this.dev.walked += clamp(moved / (size * 0.9), 0, 0.12);
@@ -499,8 +505,10 @@ export class WorldScene {
       if (hugging) person.hug(1);
       else if (at?.id === "bthesis" || at?.id === "gate") {
         person.reach(1.75 + 0.15 * Math.sin(time * 6));
+        person.arms.forEach((a, i) => (a.rotation.z = i ? 0.55 : -0.55));
         person.jump(Math.max(0, Math.sin(time * 6)) * 0.08);
       } else if (at?.id === "bioscale") person.reach(0.62 + 0.05 * Math.sin(time * 9), 0.62 + 0.05 * Math.sin(time * 9 + 2));
+      else if (at?.id === "ra") person.reach(0.1, 1.3 + 0.12 * Math.sin(time * 1.4));
       else if (at) talk(person, time);
       else if (aside) person.reach(0.1, 1.05);
       else if (up) {
@@ -522,7 +530,8 @@ export class WorldScene {
       this.canada.rotation.y = Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z) + (calm ? 0 : 0.14 * Math.sin(time * 2));
     }
     for (const q of this.stages) {
-      q.set.group.visible = this.camera.position.distanceTo(new THREE.Vector3(...q.at)) < 120;
+      // On the thesis he is alone: the way up starts where the last talk and the desk were
+      q.set.group.visible = this.camera.position.distanceTo(new THREE.Vector3(...q.at)) < 120 && !(telling && s > firstSteps(0.01));
       if (q.set.group.visible) q.set.tick(calm ? 0.8 : time, telling && Math.abs(q.s - s) < 0.12, this.camera.position);
     }
     // The light makes him easy to find from far away; close to him it would only hide him
@@ -651,6 +660,12 @@ export class WorldScene {
   }
 
   /** Is a mountain between the eye and this place? */
+  /** Behind a ridge? Then the height where it would just look over it: there its name can stand */
+  over(at: Vec): number {
+    let y = at[1];
+    while (y < at[1] + 40 && this.hidden([at[0], y, at[2]])) y += 0.5;
+    return y;
+  }
   hidden(at: Vec) {
     const e = this.camera.position;
     for (let i = 1; i < 26; i++) {
@@ -673,6 +688,8 @@ export class WorldScene {
   }
 }
 
+const BACHELOR_DONE = STAGES.find((q) => q.id === "bthesis")?.s ?? 1e9;
+const MASTER_STARTS = STAGES.find((q) => q.id === "gate")?.s ?? 1e9;
 /** the first steps of the thesis, as a position on the path */
 const firstSteps = (steps: number) => LEGS.findIndex((l) => l.to === "thesis") + steps;
 const addTo = (p: [number, number], d: [number, number], k: number): [number, number] => [p[0] + d[0] * k, p[1] + d[1] * k];

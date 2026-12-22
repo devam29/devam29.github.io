@@ -5,7 +5,7 @@ import { arrange, type Wish } from "@/components/mind/world/labels";
 import { openView } from "@/components/mind/world/follow";
 import { Pilot } from "@/components/mind/world/Pilot";
 import { WorldScene, type View } from "@/components/mind/world/WorldScene";
-import { ASIDE, FIRST_STEPS, LEGS, STAGES, WALK, distanceAt, alongOf, leg, reached, yearAt, stopsOf, walkOn, type AreaId, type Spot, type Walk, type Way } from "@/lib/climb";
+import { ASIDE, FIRST_STEPS, LEGS, STAGES, WALK, distanceAt, alongOf, nearOf, leg, reached, yearAt, stopsOf, walkOn, type AreaId, type Spot, type Walk, type Way } from "@/lib/climb";
 import { AREAS, SPOTS } from "@/places";
 import { hands } from "@/play";
 
@@ -98,7 +98,7 @@ export class World {
         this.onYear(Math.floor(year));
         const end = here >= stops.at(-1)!.d;
         if (!end) {
-          p.follow(s.devAt(), s.shot(here), this.walk.rest > 0 && here > 0 ? (STAGES.some((q) => Math.abs(q.s - along) < 0.003) ? 0.55 : 0.68) : 1);
+          p.follow(s.devAt(), s.shot(here), this.walk.rest > 0 && here > 0 ? nearOf(along) : 1);
           // Just before the thesis: a look over to the things I build, then back
           const aside = this.walk.rest > 1.6 && Math.abs(along - ASIDE.s) < 0.003;
           if (aside && !p.filming) p.show(s.film("aside"));
@@ -137,6 +137,7 @@ export class World {
       }
       const rests = this.walk?.rest ? this.stops().find((q) => Math.abs(q.d - this.walk!.d) < 0.01)?.id : null; // its name already stands in the panel
       for (const q of shown) if (q.id === rests) continue;
+      else if (q.id === "job" && this.arrived && story) ask("spot:job", q.at[0], s.over(q.at), q.at[2], 12, 3);
       else if (q.id === this.goal.spot?.id ? !q.focus : !this.hiddenSpots.get(q.id)) ask(`spot:${q.id}`, q.at[0], q.at[1], q.at[2], story && !this.arrived ? 58 : q.look === "summit" ? 26 : 34, q.id === this.goal.spot?.id ? 3 : q.big ? 1.5 : 1);
       const r = this.room.getBoundingClientRect();
       const spots = arrange(wishes, { x: r.left, y: r.top, w: r.width, h: r.height }, []);

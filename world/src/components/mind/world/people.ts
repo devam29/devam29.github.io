@@ -397,6 +397,7 @@ export function party(material: THREE.Material, ground: Ground, at: [number, num
   const NAVY: P3 = [0.03, 0.05, 0.13];
   const cap = () => new THREE.Mesh(shape([box([-0.07, 0, -0.07], [0.07, 0.05, 0.07], NAVY), box([-0.14, 0.05, -0.14], [0.14, 0.066, 0.14], NAVY), box([0.1, -0.05, 0.1], [0.115, 0.06, 0.115], [0.95, 0.6, 0.08])]), material);
   const spots = [[0.75, -0.62], [1.05, 0], [0.75, 0.62], [0, 0]] as const;
+  const silver = medal(material);
   const crew = spots.map(([a, b], i) => {
     const [x, z] = [at[0] + face[0] * a - face[1] * b, at[1] + face[1] * a + face[0] * b];
     const p = new Person(material, i === 3 ? [0.85, 0.28, 0.02] : NAVY, [0.05, 0.06, 0.1], i, undefined, i === 1);
@@ -406,6 +407,7 @@ export function party(material: THREE.Material, ground: Ground, at: [number, num
     const c = cap();
     c.scale.setScalar(TALL);
     group.add(p, c);
+    if (i === 3) p.children[0].add(silver);
     return { p, c };
   });
   return {
@@ -419,6 +421,118 @@ export function party(material: THREE.Material, ground: Ground, at: [number, num
         p.jump(Math.max(0, Math.sin(u * 5.1)) * 0.07);
         c.position.set(p.position.x, p.position.y + (1.02 + fly * 1.25) * TALL, p.position.z);
         c.rotation.set(fly ? t * 7 + i : 0, t * 2 * (fly ? 1 : 0), fly ? t * 4 : 0);
+      });
+    },
+  };
+}
+
+/** Second place: silver on a blue ribbon, big enough to be seen */
+export const medal = (material: THREE.Material) =>
+  new THREE.Mesh(
+    shape([
+      ...[-1, 1].map((s): Parameters<typeof shape>[0][number] => [[[s * 0.1, 0.8, 0.075], [s * 0.05, 0.8, 0.075], [-0.015, 0.63, 0.115], [0.015, 0.63, 0.115]], [[0, 1, 2], [2, 1, 0], [0, 2, 3], [3, 2, 0], [1, 3, 2], [2, 3, 1]], [0.05, 0.25, 0.85]]),
+      ...[[0.085, 0.112, [0.5, 0.54, 0.6]], [0.062, 0.126, [0.95, 0.97, 1.0]]].map(([r, z, c]): Parameters<typeof shape>[0][number] => [Array.from({ length: 14 }, (_, i): P3 => [Math.cos((i / 14) * 6.2832) * (r as number), 0.57 + Math.sin((i / 14) * 6.2832) * (r as number), z as number]), Array.from({ length: 12 }, (_, i) => [0, i + 1, i + 2]), c as P3]),
+    ]),
+    material,
+  );
+
+/** A paper is out: its first page on a board next to the path, and somebody who reads it */
+export function paper(material: THREE.Material, ground: Ground, at: [number, number], face: [number, number]): { group: THREE.Group; tick: (t: number, he: boolean) => void } {
+  const group = new THREE.Group();
+  const turn = Math.atan2(face[0], face[1]);
+  const put = <T extends THREE.Object3D>(o: T, a: number, b: number, r: number, size = TALL) => {
+    const [x, z] = [at[0] + face[0] * a - face[1] * b, at[1] + face[1] * a + face[0] * b];
+    o.position.set(x, ground(x, z), z);
+    o.rotation.y = r;
+    o.scale.setScalar(size);
+    group.add(o);
+    return o;
+  };
+  const INK: P3 = [0.16, 0.18, 0.22];
+  const line = (x: number, X: number, y: number): Parameters<typeof shape>[0][number] => box([x, y, 0.03], [X, y + 0.022, 0.036], INK);
+  put(
+    new THREE.Mesh(
+      shape([
+        box([-0.56, -0.6, -0.05], [-0.49, 1.95, 0.0], WOOD), box([0.49, -0.6, -0.05], [0.56, 1.95, 0.0], WOOD),
+        box([-0.56, 0.42, -0.01], [0.56, 1.98, 0.03], [0.86, 0.87, 0.88]),
+        box([-0.46, 1.78, 0.03], [0.3, 1.85, 0.036], [0.05, 0.3, 0.6]), box([-0.46, 1.67, 0.03], [0.46, 1.73, 0.036], [0.05, 0.3, 0.6]),
+        ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [line(-0.46, -0.05 - (i === 7 ? 0.16 : 0), 1.52 - i * 0.055), line(0.05, 0.46, 0.92 - i * 0.055)]),
+        ...[0, 1, 2, 3, 4, 5].map((i) => line(-0.46, -0.05, 0.92 - i * 0.055)),
+        // The figure: dirty water in, clean water out
+        box([0.05, 1.02, 0.03], [0.46, 1.54, 0.036], [0.62, 0.74, 0.82]), box([0.09, 1.08, 0.036], [0.22, 1.44, 0.042], [0.3, 0.26, 0.08]), box([0.23, 1.06, 0.036], [0.27, 1.5, 0.044], [0.75, 0.68, 0.5]), box([0.28, 1.08, 0.036], [0.42, 1.44, 0.042], [0.04, 0.4, 0.75]),
+      ]),
+      material,
+    ),
+    -0.7, 0, turn, 0.95,
+  );
+  const reader = put(new Person(material, [0.14, 0.34, 0.2], [0.06, 0.07, 0.1], 1), 0.15, 0.62, turn + Math.PI + 0.5);
+  const me = put(new Person(material, [0.85, 0.28, 0.02], [0.05, 0.07, 0.12], 0), 0, -0.1, turn);
+  return {
+    group,
+    tick: (t, he) => {
+      me.visible = !he;
+      talk(me, t);
+      reader.reach(0.1, 0.35 + 0.75 * Math.max(0, Math.sin(t * 0.7)));
+    },
+  };
+}
+
+/** Research assistant in Space Geodesy: antennas that listen to GPS satellites, and the rain they find */
+export function station(material: THREE.Material, ground: Ground, at: [number, number], face: [number, number]): { group: THREE.Group; tick: (t: number, he: boolean) => void } {
+  const group = new THREE.Group();
+  const turn = Math.atan2(face[0], face[1]);
+  const spot = (a: number, b: number) => [at[0] + face[0] * a - face[1] * b, at[1] + face[1] * a + face[0] * b] as const;
+  const put = <T extends THREE.Object3D>(o: T, a: number, b: number, r: number, size = TALL) => {
+    const [x, z] = spot(a, b);
+    o.position.set(x, ground(x, z), z);
+    o.rotation.y = r;
+    o.scale.setScalar(size);
+    group.add(o);
+    return o;
+  };
+  const GREY: P3 = [0.32, 0.34, 0.38];
+  const antenna = shape([
+    ...[[-0.3, -0.18], [0.3, -0.18], [0, 0.34]].map(([x, z]): Parameters<typeof shape>[0][number] => [[[x - 0.02, -0.3, z], [x + 0.02, -0.3, z], [0.02, 0.86, 0.01], [-0.02, 0.86, 0.01], [x, -0.3, z + 0.03], [0, 0.86, -0.02]], [[0, 1, 2], [0, 2, 3], [1, 4, 5], [1, 5, 2], [4, 0, 3], [4, 3, 5]], WOOD]),
+    box([-0.05, 0.84, -0.05], [0.05, 0.98, 0.05], GREY),
+    box([-0.17, 0.98, -0.17], [0.17, 1.03, 0.17], GREY),
+    box([-0.15, 1.03, -0.15], [0.15, 1.14, 0.15], [0.88, 0.89, 0.9], 0.55),
+  ]);
+  for (const [a, b] of [[1.0, -0.8], [1.5, 0.55], [2.5, -0.1]] as const) put(new THREE.Mesh(antenna, material), a, b, turn + a * 3);
+  const me = put(new Person(material, [0.85, 0.28, 0.02], [0.05, 0.07, 0.12], 0), 0, 0, turn);
+  const body = shape([box([-0.1, -0.13, -0.1], [0.1, 0.13, 0.1], [0.75, 0.55, 0.16]), box([0.12, -0.09, -0.01], [0.72, 0.09, 0.01], [0.05, 0.12, 0.42]), box([-0.72, -0.09, -0.01], [-0.12, 0.09, 0.01], [0.05, 0.12, 0.42]), box([-0.12, -0.012, -0.012], [0.12, 0.012, 0.012], GREY)]);
+  const sats = [0, 1, 2].map(() => {
+    const s = new THREE.Mesh(body, material);
+    s.scale.setScalar(0.62);
+    group.add(s);
+    return s;
+  });
+  // One small cloud with rain over the far antenna
+  const cloud = new THREE.Mesh(shape([box([-0.42, 0, -0.2], [0.3, 0.2, 0.2], [0.16, 0.19, 0.25], 0.3), box([-0.2, 0.1, -0.18], [0.45, 0.34, 0.2], [0.24, 0.28, 0.35], 0.35)]), material);
+  const drops = Array.from({ length: 14 }, () => {
+    const d = new THREE.Mesh(shape([box([-0.008, 0, -0.008], [0.008, 0.11, 0.008], [0.15, 0.5, 0.95])]), material);
+    group.add(d);
+    return d;
+  });
+  group.add(cloud);
+  const [cx, cz] = spot(2.5, -0.1);
+  const cy = ground(cx, cz) + 1.75;
+  const y = ground(...at);
+  return {
+    group,
+    tick: (t, he) => {
+      me.visible = !he;
+      me.reach(0.1, 1.3 + 0.12 * Math.sin(t * 1.4)); // points at the satellites
+      sats.forEach((s, i) => {
+        const u = ((t * 0.055 + i / 3) % 1) * 2 - 1;
+        const [x, z] = spot(0.9 + (i - 1) * 0.5, u * 4.2);
+        s.position.set(x, y + 2.9 - u * u * 1.1, z);
+        s.rotation.set(0.2, turn + Math.PI / 2, -u * 0.5);
+      });
+      cloud.position.set(cx + 0.06 * Math.sin(t * 0.6), cy, cz);
+      cloud.rotation.y = turn;
+      drops.forEach((d, i) => {
+        const f = (t * 1.1 + i * 0.37) % 1;
+        d.position.set(cx + Math.sin(i * 2.4) * 0.3, cy - f * 0.95, cz + Math.cos(i * 1.7) * 0.17);
       });
     },
   };
