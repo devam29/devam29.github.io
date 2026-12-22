@@ -58,7 +58,7 @@ export const DUST_F = `varying float f;void main(){float d=length(gl_PointCoord-
 
 // The place itself: a thin pillar of light
 export const PILLAR_V = `varying float k;void main(){k=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-export const PILLAR_F = `uniform float rise;varying float k;void main(){gl_FragColor=vec4(vec3(1.,.5,.12)*pow(1.-k,1.6)*.75*smoothstep(.85,1.,rise),1.);}`;
+export const PILLAR_F = `uniform float rise;varying float k;void main(){gl_FragColor=vec4(vec3(1.,.5,.12)*pow(max(1.-k,0.),1.6)*.75*smoothstep(.85,1.,rise),1.);}`;
 
 // The beam under an object: soft at the edge, with slow rings running up
 export const BEAM_V = `varying float k;varying vec3 n,v;void main(){k=uv.y;n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`;
