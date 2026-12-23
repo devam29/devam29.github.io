@@ -84,7 +84,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
     <link rel="stylesheet" href="css/utilities.css?v=20261215e">
-    <link rel="stylesheet" href="css/styles.css?v=20261215e">
+    <link rel="stylesheet" href="css/styles.css?v=20261223a">
 </head>
 
 <body>
@@ -107,7 +107,7 @@
             <div class="nav-brand"><i class="fas fa-satellite text-[--accent-primary]"></i><span>DEV SHREE SAINI</span></div>
             <div class="nav-controls">
                 <div class="nav-links">
-                    <a data-i18n href="#projects">Work</a><a data-i18n href="#experience">Experience</a><a data-i18n href="#publications">Research</a><a data-i18n href="#skills">Skills</a><a data-i18n href="#education">Background</a><a data-i18n href="#about">About</a><a data-i18n href="#connect">Contact</a>
+                    <a data-i18n href="world/index.html" class="nav-journey">3D journey</a><a data-i18n href="#projects">Work</a><a data-i18n href="#experience">Experience</a><a data-i18n href="#publications">Research</a><a data-i18n href="#skills">Skills</a><a data-i18n href="#education">Background</a><a data-i18n href="#about">About</a><a data-i18n href="#connect">Contact</a>
                 </div>
                 <button id="theme-toggle" class="theme-btn"><i class="fas fa-sun"></i><span>Light</span></button>
                 <div class="lang-switch"><button class="lang-btn active" data-lang="en">EN</button><button class="lang-btn" data-lang="fr">FR</button><button class="lang-btn" data-lang="de">DE</button></div>
@@ -115,7 +115,7 @@
             </div>
         </div>
         <ul class="mobile-menu hidden" id="mobile-menu">
-            <li><a data-i18n href="#projects">Work</a></li><li><a data-i18n href="#experience">Experience</a></li><li><a data-i18n href="#publications">Research</a></li><li><a data-i18n href="#skills">Skills</a></li><li><a data-i18n href="#education">Background</a></li><li><a data-i18n href="#about">About</a></li><li><a data-i18n href="#connect">Contact</a></li>
+            <li><a data-i18n href="world/index.html" class="nav-journey">3D journey</a></li><li><a data-i18n href="#projects">Work</a></li><li><a data-i18n href="#experience">Experience</a></li><li><a data-i18n href="#publications">Research</a></li><li><a data-i18n href="#skills">Skills</a></li><li><a data-i18n href="#education">Background</a></li><li><a data-i18n href="#about">About</a></li><li><a data-i18n href="#connect">Contact</a></li>
             <li class="mobile-lang"><button class="lang-btn" data-lang="en">EN</button><button class="lang-btn" data-lang="fr">FR</button><button class="lang-btn" data-lang="de">DE</button></li>
         </ul>
     </nav>
@@ -129,13 +129,17 @@
                 <div class="hero-intro">
                     <h1 class="hero-title">DEV SHREE SAINI</h1>
                     <p data-i18n class="hero-sub font-mono">Earth Observation &middot; Geospatial Machine Learning &middot; ETH Zurich</p>
+                    <a href="world/index.html" class="hero-journey-pill"><span data-i18n>See my journey in 3D</span></a>
                     <p data-i18n class="text-lead hero-lead">Geomatics Master's student at ETH Zurich (graduating May 2027) working on Earth observation, geospatial machine learning, and natural hazards. Experienced in satellite and terrain data processing, deep learning for remote sensing, and building Python spatial modelling pipelines for real-world environmental problems.</p>
                     <div class="hero-actions">
                         <a href="CV_DevShreeSaini.pdf" class="btn-primary inline-flex items-center px-6 py-3 rounded-full shadow-lg font-semibold"><i class="fas fa-file-download mr-2"></i><span data-i18n>Download CV</span></a>
                         <a href="#connect" class="inline-flex items-center px-6 py-3 bg-transparent border border-[--accent-primary] hover:bg-[--accent-primary] hover:bg-opacity-10 text-[--accent-primary] rounded-full font-semibold"><i class="fas fa-paper-plane mr-2"></i><span data-i18n>Contact Me</span></a>
-                        <a href="world/index.html" class="inline-flex items-center px-6 py-3 bg-transparent border border-[--accent-secondary] text-[--accent-secondary] rounded-full font-semibold"><span data-i18n>Explore in 3D</span></a>
                     </div>
                 </div>
+                <a href="world/index.html" class="hero-journey">
+                    <span class="hero-journey-pic"><img src="journey-3d.jpg" width="870" height="432" alt=""></span>
+                    <span class="hero-journey-text"><span data-i18n>See my journey in 3D</span></span>
+                </a>
             </div>
             <dl class="hero-meta-strip">
                 <div><dt data-i18n>Degree</dt><dd data-i18n>MSc Geomatics, ETH Zurich (May 2027)</dd></div>
@@ -660,7 +664,7 @@
 
     <a href="#" class="back-to-top" id="back-to-top" aria-label="Back to top"><i class="fas fa-arrow-up"></i></a>
 
-    <script src="js/i18n.js?v=20261215f"></script>
+    <script src="js/i18n.js?v=20261223a"></script>
     <script src="js/main.js?v=20261215f"></script>
     <script src="js/globe.js?v=20261215f"></script>
 </body>
