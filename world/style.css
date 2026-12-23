@@ -142,7 +142,7 @@ dialog h2{font-size:1.8em}
   #areas button:first-child{margin-left:0}
   nav button{min-height:2.7rem;flex:none}
   #time{flex:none;min-width:0;margin:.2rem .9rem 0}
-  #years button{min-height:1.7rem;left:var(--apart)!important}
+  #years button{min-height:1.7rem}
   .shade{background:linear-gradient(#03060cb8,#03060c00 6rem)}
   #short dl{grid-template-columns:1fr;gap:.1rem}
   #short dd{margin-bottom:.7rem}

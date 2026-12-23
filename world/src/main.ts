@@ -1,4 +1,4 @@
-import { lastStop, partStart, snapTo, yearsOf, type AreaId } from "@/lib/climb";
+import { lastStop, partStart, snapTo, yearsOf, placeYears, type AreaId } from "@/lib/climb";
 import { drawName } from "@/name";
 import { AREAS, SPOTS } from "@/places";
 import { Sky, type Pass, type Place } from "@/sky";
@@ -299,18 +299,23 @@ const slider = $<HTMLInputElement>("slider");
 function timeline(w: World) {
   const whole = w.stops().at(-1)!.d;
   slider.max = `${whole}`;
-  let free = 0;
-  for (const y of yearsOf(w.way)) {
+  const all = yearsOf(w.way);
+  const names = all.map((y) => {
     const b = make("button", `${y.year}`);
     b.type = "button";
     b.title = `Play from ${y.year}`;
-    const at = (y.d / whole) * 100;
-    b.style.left = `${at}%`;
-    b.style.setProperty("--apart", `${Math.max(at, free)}%`); // on a phone the years need room
-    free = Math.max(at, free) + 11;
     b.onclick = () => tell(false, y.d);
     $("years").append(b);
-  }
+    return b;
+  });
+  // They never stand on top of each other, however narrow the bar is
+  new ResizeObserver(() => {
+    const need = parseFloat(getComputedStyle(names[0]).fontSize) * 2.8;
+    placeYears(all.map((y) => y.d / whole), $("years").clientWidth, need).forEach((x, i) => {
+      names[i].hidden = x === null;
+      names[i].style.left = `${x ?? 0}px`;
+    });
+  }).observe($("years"));
   slider.oninput = () => {
     const d = snapTo(w.stops(), +slider.value);
     tell(false, d, true);

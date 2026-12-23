@@ -161,3 +161,16 @@ export const GAZE_SPOT = world.gaze as Vec;
 /** The village where the Bachelor began. */
 export const FIRST_VILLAGE: [number, number] = [-84, 24];
 export const ETH_VILLAGE: [number, number] = [-9, 15];
+
+/** Places for the years under the bar (pixels): as near to their spot as possible, never closer than `need`, and the last one leaves room for
+ *  "Today". On a very narrow bar every second one is left out (null). `at` = 0 to 1. */
+export function placeYears(at: number[], width: number, need: number): (number | null)[] {
+  const end = width - need * 1.55;
+  let step = 1;
+  while (step < at.length && Math.ceil(at.length / step) * need > end + need) step++;
+  const keep = at.map((_, i) => i).filter((i) => i % step === 0);
+  const x = keep.map((i) => at[i] * width);
+  for (let i = 1; i < x.length; i++) x[i] = Math.max(x[i], x[i - 1] + need);
+  for (let i = x.length - 1; i > 0; i--) x[i] = Math.min(x[i], i === x.length - 1 ? end : x[i + 1] - need);
+  return at.map((_, i) => (keep.includes(i) ? Math.round(x[keep.indexOf(i)]) : null));
+}
